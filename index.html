@@ -192,9 +192,9 @@ body.mobui #mob{display:block}
     <div class="hint" id="mobHint">First time on this phone: hold the board's button for 2 seconds until its light blinks, then tap Connect Bluetooth and choose “LED Driver”. After that, just tap Connect Bluetooth.</div>
     <div id="mobMsg"></div>
   </div>
-  <div class="warn" id="mobOffroad"><b>For off-road use only.</b> This applies to every profile and mode, flashing or steady. Do not use any pattern from this product on a vehicle on a public road. It is meant only for shows, displays and private off-road use, and you are responsible for following the law and for the safety of others where you use it.</div>
   <div class="warn" id="mobWarn" hidden><b>Reduced-flash mode is off.</b> Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it. The unlock switch on the board is closed. Open it to limit flashing to 3 per second. This reduces the risk; it does not remove it.</div>
   <div class="warn" id="mobNote" hidden><b>Reduced-flash mode is on.</b> The board limits flashing to 3 per second. This reduces the risk of seizures in people with photosensitive epilepsy; it does not remove it.</div>
+  <div class="warn" id="mobOffroad"><b>For off-road use only.</b> This applies to every profile and mode, flashing or steady. Do not use any pattern from this product on a vehicle on a public road. It is meant only for shows, displays and private off-road use, and you are responsible for following the law and for the safety of others where you use it.</div>
   <div id="mobList"></div>
   <div id="mobVer" class="ver" style="margin-top:20px"></div>
   <div style="margin-top:6px"><a id="mobForget" class="viewlink">Forget this phone's pairing</a></div>
@@ -1337,7 +1337,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.09-l";
+const EDITOR_VERSION = "2026.12.09-m";
 function showVersion() {
   try { showPairState(); } catch (er) {}
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
