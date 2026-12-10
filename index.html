@@ -103,7 +103,6 @@ aside h3{margin:4px 0;font-size:11px;letter-spacing:.1em;color:var(--mut);text-t
 .card h3{margin:0 0 10px;font-size:11px;letter-spacing:.1em;color:var(--mut);text-transform:uppercase;font-weight:600}
 .grid{display:flex;flex-wrap:wrap;gap:10px}
 .grid label{min-width:0}
-.warn.ghost{visibility:hidden}   /* keeps its space, so the panel does not jump while a slider is dragged */
 .warn{margin-top:10px;padding:8px 10px;border:1px solid #5c4515;background:#2c2209;color:#ffd58a;border-radius:6px;font-size:12px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .lights{display:grid;grid-template-columns:repeat(2,64px);gap:10px;justify-content:center;margin:6px 0 12px;padding:14px;border-radius:10px;background:#07080a;border:1px solid var(--line)}
@@ -194,8 +193,8 @@ body.mobui #mob{display:block}
     <div id="mobMsg"></div>
   </div>
   <div class="warn" id="mobOffroad"><b>For off-road use only.</b> This applies to every profile and mode, flashing or steady. Do not use any pattern from this product on a vehicle on a public road. It is meant only for shows, displays and private off-road use, and you are responsible for following the law and for the safety of others where you use it.</div>
-  <div class="warn" id="mobWarn" hidden>Reduced-flash mode is off. Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it. The unlock switch on the board is closed. Open it to limit flashing to 3 per second. This reduces the risk; it does not remove it.</div>
-  <div class="warn" id="mobNote" hidden>Reduced-flash mode is on. The board limits flashing to 3 per second. This reduces the risk of seizures in people with photosensitive epilepsy; it does not remove it.</div>
+  <div class="warn" id="mobWarn" hidden><b>Reduced-flash mode is off.</b> Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it. The unlock switch on the board is closed. Open it to limit flashing to 3 per second. This reduces the risk; it does not remove it.</div>
+  <div class="warn" id="mobNote" hidden><b>Reduced-flash mode is on.</b> The board limits flashing to 3 per second. This reduces the risk of seizures in people with photosensitive epilepsy; it does not remove it.</div>
   <div id="mobList"></div>
   <div id="mobVer" class="ver" style="margin-top:20px"></div>
   <div style="margin-top:6px"><a id="mobForget" class="viewlink">Forget this phone's pairing</a></div>
@@ -303,7 +302,7 @@ body.mobui #mob{display:block}
     <div class="card">
       <h3>Preview and save</h3>
       <div class="hint" id="safeNote" hidden>Reduced-flash mode is on. The board limits flashing to 3 per second, so what you see on the lights can be calmer than the preview here. This reduces the risk of seizures; it does not remove it.</div>
-      <div class="warn" id="safeOffNote" hidden>Reduced-flash mode is off. Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it. The unlock switch on the board is closed. Open it to limit flashing to 3 per second. This reduces the risk; it does not remove it.</div>
+      <div class="warn" id="safeOffNote" hidden><b>Reduced-flash mode is off.</b> Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it. The unlock switch on the board is closed. Open it to limit flashing to 3 per second. This reduces the risk; it does not remove it.</div>
       <div class="lights" id="lights"></div>
       <div class="actions">
         <button id="btnSim" class="wide">▶ Simulate here</button>
@@ -1021,8 +1020,7 @@ function fillInspector() {
     note = `Fades from ${c.level} to ${c.level2} over ${c.len} ms`;
   }
   $("iNote").textContent = note;
-  $("iWarn").hidden = !cs.some(x => x.type === "T");
-  $("iWarn").classList.toggle("ghost", !cs.some(x => x.type === "T" && x.hz >= 3));
+  $("iWarn").hidden = !cs.some(x => x.type === "T" && x.hz >= 3);
 }
 
 function geom(c, lane, start, len) {
@@ -1098,7 +1096,7 @@ $("iHzS").addEventListener("input", e => {
   cs.forEach(c => { c.hz = hz; });
   $("iHz").value = hz; $("iHz").placeholder = ""; e.target.style.opacity = "";
   pushUndo("hz" + cs.map(c => c.id).join("."), before); markChanged(); renderTimeline();
-  $("iWarn").classList.toggle("ghost", hz < 3);
+  $("iWarn").hidden = hz < 3;
 });
 bind("iHz",    (c, el) => { c.hz = clamp(Math.round(+el.value * 100) / 100 || 5, 0.1, MAX_STROBE_HZ); }, true);
 bind("iDuty",  (c, el) => { c.duty = clamp(Math.round(+el.value) || 50, 1, 99); }, true);
@@ -1339,7 +1337,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.09-k";
+const EDITOR_VERSION = "2026.12.09-l";
 function showVersion() {
   try { showPairState(); } catch (er) {}
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
