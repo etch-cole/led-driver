@@ -168,6 +168,8 @@ body.mobui #mob{display:block}
 #mob .btns{display:flex;gap:10px;flex-wrap:wrap}
 #mob .btns button{flex:1;min-height:48px;font-size:16px;border-radius:10px}
 #mob .hint{color:var(--mut);font-size:13px;margin-top:10px}
+#mob .nlabel{display:block;margin-bottom:8px;font-size:14px}
+#mob input[type=text]{width:100%;box-sizing:border-box;min-height:48px;font-size:16px;border-radius:10px;margin-bottom:10px}
 #mob .warn{background:#3a2a00;border:1px solid var(--accent);border-radius:8px;padding:10px;font-size:13px;margin-bottom:14px}
 #mob .grp{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin:16px 2px 6px}
 #mob .prow{display:flex;align-items:stretch;gap:8px;margin-bottom:8px}
@@ -189,13 +191,19 @@ body.mobui #mob{display:block}
   <div class="card">
     <div class="stat"><span class="dot" id="mobDot"></span><span id="mobConn">Not connected</span></div>
     <div class="btns"><button id="mobBle" class="primary">Connect Bluetooth</button><button id="mobUsb">Connect USB</button></div>
-    <div class="hint" id="mobHint">First time on this phone: hold the board's button for 2 seconds until its light blinks, then tap Connect Bluetooth and choose “LED Driver”. After that, just tap Connect Bluetooth.</div>
+    <div class="hint" id="mobHint">First time on this phone: hold the board's button for 2 seconds until its light blinks, then tap Connect Bluetooth and choose your board from the list. After that, just tap Connect Bluetooth.</div>
     <div id="mobMsg"></div>
   </div>
   <div class="warn" id="mobWarn" hidden><b>Reduced-flash mode is off.</b> Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it. The unlock switch on the board is closed. Open it to limit flashing to 3 per second. This reduces the risk; it does not remove it.</div>
   <div class="warn" id="mobNote" hidden><b>Reduced-flash mode is on.</b> The board limits flashing to 3 per second. This reduces the risk of seizures in people with photosensitive epilepsy; it does not remove it.</div>
   <div class="warn" id="mobOffroad"><b>For off-road use only.</b> This applies to every profile and mode, flashing or steady. Do not use any pattern from this product on a vehicle on a public road. It is meant only for shows, displays and private off-road use, and you are responsible for following the law and for the safety of others where you use it.</div>
   <div id="mobList"></div>
+  <div class="card" id="mobNameCard" hidden>
+    <label for="mobName" class="nlabel">Board name</label>
+    <input type="text" id="mobName" maxlength="20" autocomplete="off" spellcheck="false">
+    <div class="btns"><button id="mobBtnName" class="primary">Save name</button><button id="mobBtnNameDef">Use default</button></div>
+    <div class="hint" id="mobNameNote"></div>
+  </div>
   <div id="mobVer" class="ver" style="margin-top:20px"></div>
   <div style="margin-top:6px"><a id="mobForget" class="viewlink">Forget this phone's pairing</a></div>
 </div>
@@ -1341,7 +1349,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.10-a";
+const EDITOR_VERSION = "2026.12.10-b";
 function showVersion() {
   try { showPairState(); } catch (er) {}
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
@@ -1649,6 +1657,12 @@ function fillSetup() {
     $("setName").value = dev.boardName || "";
     $("nameNote").textContent = dev.nameCustom ? "Shown in Bluetooth lists." : "Using the board's default name. Shown in Bluetooth lists.";
   }
+  $("mobNameCard").hidden = !nok;
+  $("mobBtnNameDef").disabled = !nok || !dev.nameCustom;
+  if (nok && document.activeElement !== $("mobName") && !nameBusy) {
+    $("mobName").value = dev.boardName || "";
+    $("mobNameNote").textContent = $("nameNote").textContent;
+  }
   const empty = ok && !st.off && !dev.slots.some(x => x.en);
   const msg = !on ? "Not connected"
     : !dev.settingsOk ? "This board's software is out of date. Update it to use Setup."
@@ -1662,8 +1676,8 @@ async function pushName(text) {
   const clear = text === null;
   if (!clear) {
     text = text.trim();
-    if (!text) { $("nameNote").textContent = "Type a name first, or tap Use default."; return; }
-    if (text.length > 20 || !/^[\x20-\x7E]+$/.test(text)) { $("nameNote").textContent = "Use up to 20 letters, numbers, spaces or basic punctuation."; return; }
+    if (!text) { nameNote("Type a name first, or tap Use default."); return; }
+    if (text.length > 20 || !/^[\x20-\x7E]+$/.test(text)) { nameNote("Use up to 20 letters, numbers, spaces or basic punctuation."); return; }
   }
   nameBusy = true;
   await guarded(async () => {
@@ -1673,11 +1687,15 @@ async function pushName(text) {
   });
   nameBusy = false;
   fillSetup();
-  $("setName").value = dev.boardName || "";
-  $("nameNote").textContent = "Saved. Turn the board off and on to see the new name in Bluetooth lists.";
+  $("setName").value = $("mobName").value = dev.boardName || "";
+  nameNote("Saved. Turn the board off and on to see the new name in Bluetooth lists.");
 }
+function nameNote(t) { $("nameNote").textContent = t; $("mobNameNote").textContent = t; }
 $("btnName").addEventListener("click", () => pushName($("setName").value));
 $("btnNameDef").addEventListener("click", () => pushName(null));
+$("mobBtnName").addEventListener("click", () => pushName($("mobName").value));
+$("mobBtnNameDef").addEventListener("click", () => pushName(null));
+$("mobName").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); pushName($("mobName").value); } });
 $("setName").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); pushName($("setName").value); } });
 async function pushSetting(key, val) {
   await guarded(async () => {
