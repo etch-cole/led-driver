@@ -1782,10 +1782,10 @@ function mobSync() {
   if (!on) { box.innerHTML = ""; return; }
   const row = s => `<div class="prow${dev.active === s.slot ? " active" : ""}${s.en ? "" : " hid"}" data-slot="${s.slot}">` +
     `<button class="play" data-act="play"><span class="dot2"></span>${esc(s.name)}</button>` +
-    `<label class="sw"><input type="checkbox" class="en"${s.en ? " checked" : ""}>${s.en ? "Shown" : "Hidden"}</label></div>`;
+    `<label class="sw"><input type="checkbox" class="en"${s.en ? " checked" : ""}>${s.en ? "Active" : "Inactive"}</label></div>`;
   const special = (id, label) => `<div class="prow${dev.active === id ? " active" : ""}" data-slot="${id}"><button class="play" data-act="play"><span class="dot2"></span>${label}</button></div>`;
   const base = dev.slots.filter(s => s.locked), mine = dev.slots.filter(s => !s.locked);
-  let h = '<div class="hint" style="margin:0 2px 6px">Tap a profile to play it. Switch a profile to Hidden to skip it when you press the board\'s button.</div>';
+  let h = '<div class="hint" style="margin:0 2px 6px">Tap a profile to play it. Switch a profile to Inactive to skip it when you press the board\'s button.</div>';
   if (base.length) h += '<div class="grp">Profiles</div>' + base.map(row).join("");
   if (mine.length) h += '<div class="grp">My profiles</div>' + mine.map(row).join("");
   let tail = "";
