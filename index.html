@@ -149,10 +149,47 @@ dialog a{color:var(--accent)}
 footer{padding:8px 16px;border-top:1px solid var(--line);background:var(--panel);font-size:12px;color:var(--mut);min-height:34px;display:flex;gap:10px;align-items:center}
 footer.ok{color:var(--ok)} footer.bad{color:var(--bad)}
 .dirty{color:var(--accent);font-size:12px}
+
+/* ---- simple phone view ---- */
+#mob{display:none;padding:14px 16px 28px;max-width:560px;margin:0 auto;width:100%}
+body.mobui > *:not(#mob):not(script):not(dialog){display:none!important}
+body.mobui #mob{display:block}
+#mob h1{font-size:15px;letter-spacing:.08em;margin:0;font-weight:600}
+#mob h1 b{color:var(--accent)}
+#mob .top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+#mob .top .pill{margin-left:auto}
+#mob .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+#mob .stat{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+#mob .btns{display:flex;gap:10px;flex-wrap:wrap}
+#mob .btns button{flex:1;min-height:48px;font-size:16px;border-radius:10px}
+#mob .hint{color:var(--mut);font-size:13px;margin-top:10px}
+#mob .warn{background:#3a2a00;border:1px solid var(--accent);border-radius:8px;padding:10px;font-size:13px;margin-bottom:14px}
+#mob .grp{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin:16px 2px 6px}
+#mob .prow{display:flex;align-items:stretch;gap:8px;margin-bottom:8px}
+#mob .prow .play{flex:1;min-height:56px;font-size:17px;text-align:left;padding:0 16px;border-radius:10px;display:flex;align-items:center;gap:12px}
+#mob .prow .play .dot2{width:12px;height:12px;border-radius:50%;border:2px solid var(--line2);flex:none}
+#mob .prow.active .play{border-color:var(--ok)}
+#mob .prow.active .dot2{background:var(--ok);border-color:var(--ok)}
+#mob .prow.hid .play{opacity:.5}
+#mob .sw{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:74px;font-size:11px;color:var(--mut);background:var(--panel);border:1px solid var(--line);border-radius:10px;cursor:pointer}
+#mob .sw input{width:22px;height:22px;accent-color:var(--accent);margin:0}
+#mobMsg{font-size:13px;color:var(--mut);margin-top:12px;min-height:18px}
+#mobMsg.ok{color:var(--ok)} #mobMsg.bad{color:var(--bad)}
 @media(max-width:900px){main{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}.lower{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
+<div id="mob">
+  <div class="top"><h1>LED <b>DRIVER</b></h1><span class="pill" id="mobSafe" hidden>Reduced-flash mode on</span></div>
+  <div class="card">
+    <div class="stat"><span class="dot" id="mobDot"></span><span id="mobConn">Not connected</span></div>
+    <div class="btns"><button id="mobBle" class="primary">Connect Bluetooth</button><button id="mobUsb">Connect USB</button></div>
+    <div class="hint" id="mobHint">Hold the board's button for 2 seconds so it blinks, then tap Connect Bluetooth and choose “LED Driver”.</div>
+    <div id="mobMsg"></div>
+  </div>
+  <div class="warn" id="mobWarn" hidden>Reduced-flash mode is off. Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it.</div>
+  <div id="mobList"></div>
+</div>
 <header>
   <div class="logo">LED <b>DRIVER</b> EDITOR</div>
   <div class="pill"><span class="dot" id="dot"></span><span id="conn">Not connected</span></div>
@@ -1719,6 +1756,58 @@ $("btnSave").addEventListener("click", () => guarded(async () => {
 // ============================================================================
 renderLabels(); syncToolbar(); renderTimeline(); fillInspector(); renderSlots(); drawLights(null);
 window.addEventListener("resize", () => { if (!simOn) renderTimeline(); });
+
+// ============================================================================
+// Simple phone view: pick a profile, show or hide profiles. The full editor
+// is only shown when asked for ("Desktop version").
+// ============================================================================
+function mobSync() {
+  if (!document.body.classList.contains("mobui")) return;
+  const on = dev.connected;
+  $("mobDot").className = $("dot").className;
+  $("mobConn").textContent = $("conn").textContent;
+  const ble = dev.mode === "ble";
+  $("mobBle").hidden = on && !ble; $("mobUsb").hidden = on ? true : !("serial" in navigator);
+  $("mobBle").textContent = on ? "Disconnect" : $("btnBle").textContent === "Connecting…" || $("conn").textContent.endsWith("…") ? "Connecting…" : "Connect Bluetooth";
+  $("mobBle").classList.toggle("primary", !on);
+  $("mobBle").disabled = $("btnBle").disabled && !on;
+  $("mobHint").hidden = on;
+  $("mobSafe").hidden = $("safeBadge").hidden;
+  $("mobWarn").hidden = !(dev.connected && dev.settingsOk && !dev.safe);
+  const box = $("mobList");
+  if (!on) { box.innerHTML = ""; return; }
+  const row = s => `<div class="prow${dev.active === s.slot ? " active" : ""}${s.en ? "" : " hid"}" data-slot="${s.slot}">` +
+    `<button class="play" data-act="play"><span class="dot2"></span>${esc(s.name)}</button>` +
+    `<label class="sw"><input type="checkbox" class="en"${s.en ? " checked" : ""}>${s.en ? "Shown" : "Hidden"}</label></div>`;
+  const special = (id, label) => `<div class="prow${dev.active === id ? " active" : ""}" data-slot="${id}"><button class="play" data-act="play"><span class="dot2"></span>${label}</button></div>`;
+  const base = dev.slots.filter(s => s.locked), mine = dev.slots.filter(s => !s.locked);
+  let h = '<div class="hint" style="margin:0 2px 6px">Tap a profile to play it. Switch a profile to Hidden to skip it when you press the board\'s button.</div>';
+  if (base.length) h += '<div class="grp">Profiles</div>' + base.map(row).join("");
+  if (mine.length) h += '<div class="grp">My profiles</div>' + mine.map(row).join("");
+  let tail = "";
+  if (dev.settings.all) tail += special(254, "Play all");
+  if (dev.settings.off) tail += special(255, "Off");
+  if (tail) h += '<div class="grp"> </div>' + tail;
+  box.innerHTML = h;
+}
+for (const name of ["setConn", "renderSlots", "showSafe", "say"]) {
+  const orig = window[name];
+  window[name] = function () { const r = orig.apply(this, arguments); if (name === "say") { const m = $("mobMsg"); m.textContent = arguments[0] || ""; m.className = arguments[1] || ""; } mobSync(); return r; };
+}
+$("mobBle").addEventListener("click", () => dev.connected ? disconnect() : connectBle());
+$("mobUsb").addEventListener("click", () => connect());
+$("mobList").addEventListener("click", e => {
+  const rowEl = e.target.closest(".prow"); if (!rowEl || dev.busy) return;
+  const slot = +rowEl.dataset.slot;
+  if (e.target.classList.contains("en")) { setCycle(slot, e.target.checked); return; }
+  if (e.target.closest("button")) playSlot(slot);
+});
+// The browser decides: a narrow window (a phone) gets the simple view; a wide one gets the full
+// editor. "Request desktop site" in a phone browser gives a wide window, so it opens the full editor.
+const narrow = matchMedia("(max-width:700px)");
+function setView() { document.body.classList.toggle("mobui", narrow.matches); mobSync(); }
+narrow.addEventListener("change", setView);
+setView();
 </script>
 </body>
 </html>
