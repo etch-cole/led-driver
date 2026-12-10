@@ -158,6 +158,7 @@ body.mobui #mob{display:block}
 #mob h1 b{color:var(--accent)}
 #mob .top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
 #mob .top .pill{margin-left:auto}
+.ver{color:var(--mut);font-size:11px;opacity:.8;white-space:nowrap}
 .viewlink{color:var(--mut);font-size:12px;text-decoration:underline;cursor:pointer;white-space:nowrap}
 .viewlink:hover{color:var(--text)}
 #mob .top .viewlink{margin-left:12px}
@@ -188,11 +189,12 @@ body.mobui #mob{display:block}
   <div class="card">
     <div class="stat"><span class="dot" id="mobDot"></span><span id="mobConn">Not connected</span></div>
     <div class="btns"><button id="mobBle" class="primary">Connect Bluetooth</button><button id="mobUsb">Connect USB</button></div>
-    <div class="hint" id="mobHint">Hold the board's button for 2 seconds so it blinks, then tap Connect Bluetooth and choose “LED Driver”.</div>
+    <div class="hint" id="mobHint">First time on this phone: hold the board's button for 2 seconds until its light blinks, then tap Connect Bluetooth, choose “LED Driver” and accept the pairing request. After that, just tap Connect Bluetooth.</div>
     <div id="mobMsg"></div>
   </div>
   <div class="warn" id="mobWarn" hidden>Reduced-flash mode is off. Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it.</div>
   <div id="mobList"></div>
+  <div id="mobVer" class="ver" style="margin-top:20px"></div>
 </div>
 <header>
   <div class="logo">LED <b>DRIVER</b> EDITOR</div>
@@ -308,7 +310,7 @@ body.mobui #mob{display:block}
   </div>
 </div>
 </main>
-<footer id="status"><span id="statusText">Ready.</span><button id="btnHelp" hidden>Driver help</button><a id="btnSimple" class="viewlink" style="margin-left:auto">Phone version</a></footer>
+<footer id="status"><span id="ver" class="ver"></span><span id="statusText">Ready.</span><button id="btnHelp" hidden>Driver help</button><a id="btnSimple" class="viewlink" style="margin-left:auto">Phone version</a></footer>
 <div id="ctx" class="ctx" role="menu" hidden></div>
 
 <dialog id="setup">
@@ -1324,11 +1326,17 @@ $("btnSim").addEventListener("click", toggleSim);
 // USB connection (Web Serial) and board commands
 // ============================================================================
 const dev = {
-  mode: "usb", bleDev: null, bleRx: null,
+  mode: "usb", fw: null, bleDev: null, bleRx: null,
   port: null, writer: null, reader: null, connected: false, connecting: false, busy: false,
   buf: "", pending: null, chain: Promise.resolve(), readyResolve: null,
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
+// Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
+const EDITOR_VERSION = "2026.12.09-a";
+function showVersion() {
+  const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
+  $("ver").textContent = t; $("mobVer").textContent = t;
+}
 const enc = new TextEncoder(), dec = new TextDecoder();
 const BLE_SVC = "6e400001-b5a3-f393-e0a9-e50e24dcca9e", BLE_RXC = "6e400002-b5a3-f393-e0a9-e50e24dcca9e", BLE_TXC = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
 
@@ -1455,6 +1463,7 @@ async function connect() {
 async function startSession() {
   setConn("busy", "Checking board…"); say("Checking the board…");
   const r = await send("INFO");
+  dev.fw = ((r.msg || "").match(/fw=(\d+)/) || [])[1] || null; showVersion();
   if (!r.ok) {
     showError("Unable to communicate with the device. Confirm that it is an LED driver and that no other application is using it.");
     await disconnect(); return;
@@ -1477,23 +1486,27 @@ async function connectBle() {
     let d;
     try { d = await navigator.bluetooth.requestDevice({ filters: [{ services: [BLE_SVC] }] }); }
     catch (e) {
-      if (e && e.name === "NotFoundError") say("No board selected. If it isn't listed, hold the board's button for 2 seconds and try again.");
+      if (e && e.name === "NotFoundError") say("No board selected. If it isn't listed, check that the board has power and that no other phone is connected to it.");
       else showError("Unable to connect over Bluetooth.");
       return;
     }
     setConn("busy", "Connecting…"); say("Connecting to the device…");
+    let step = "connecting";
     try {
       const server = await d.gatt.connect();
+      step = "finding the service";
       const svc = await server.getPrimaryService(BLE_SVC);
+      step = "opening the channels";
       dev.bleRx = await svc.getCharacteristic(BLE_RXC);
       const tx = await svc.getCharacteristic(BLE_TXC);
+      step = "turning on replies (pairing)";
       await tx.startNotifications();
       tx.addEventListener("characteristicvaluechanged", ev => feed(dec.decode(ev.target.value, { stream: true })));
       d.addEventListener("gattserverdisconnected", () => { if (dev.connected && dev.mode === "ble") { dev.connected = false; onDisconnected(); } });
       dev.bleDev = d; dev.mode = "ble";
     } catch (e) {
       try { d.gatt.disconnect(); } catch (x) {}
-      showError("Unable to connect over Bluetooth. Confirm that the board is powered and that its Bluetooth is active (hold its button for 2 seconds to reactivate it).");
+      showError("Unable to connect over Bluetooth. If this device hasn't been paired with the board before, hold the board's button for 2 seconds and try again. If it was paired before, remove “LED Driver” from the device's Bluetooth settings, hold the board's button for 2 seconds and pair again. (Details: " + step + " – " + ((e && (e.name + ": " + e.message)) || "unknown") + ")");
       return;
     }
     dev.connected = true; dev.buf = "";
@@ -1523,7 +1536,7 @@ async function disconnect() {
   if (was) onDisconnected(true);
 }
 function onDisconnected(quiet) {
-  dev.connected = false; dev.slots = []; dev.active = null; dev.settingsOk = false; dev.safe = false; dev.mode = "usb"; dev.bleDev = dev.bleRx = null;
+  dev.connected = false; dev.slots = []; dev.active = null; dev.settingsOk = false; dev.safe = false; dev.fw = null; showVersion(); dev.mode = "usb"; dev.bleDev = dev.bleRx = null;
   setConnUI(false); renderSlots(); showSafe();
   if (!quiet) say("The board was disconnected.", "bad");
 }
@@ -1813,6 +1826,7 @@ const narrow = matchMedia("(max-width:700px)");
 const isPhone = () => narrow.matches || (matchMedia("(pointer:coarse)").matches && Math.min(screen.width, screen.height) < 700);
 let chosen = null;
 try { chosen = localStorage.getItem("ledui"); } catch (e) {}
+showVersion();
 function setView(mobile, remember) {
   document.body.classList.toggle("mobui", mobile);
   if (remember) { chosen = mobile ? "mobile" : "desktop"; try { localStorage.setItem("ledui", chosen); } catch (e) {} }
