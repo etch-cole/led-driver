@@ -192,10 +192,11 @@ body.mobui #mob{display:block}
     <div class="hint" id="mobHint">First time on this phone: hold the board's button for 2 seconds until its light blinks, then tap Connect Bluetooth and choose “LED Driver”. After that, just tap Connect Bluetooth.</div>
     <div id="mobMsg"></div>
   </div>
-  <div class="warn" id="mobWarn" hidden>Reduced-flash mode is off. Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it.</div>
+  <div class="warn" id="mobWarn" hidden>Reduced-flash mode is off. Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it. The unlock switch on the board is closed. Open it to limit flashing to 3 per second. This reduces the risk; it does not remove it. Flashing lights are also restricted on public roads, so keep fast flashing for shows and off-road use.</div>
+  <div class="warn" id="mobNote" hidden>Reduced-flash mode is on. The board limits flashing to 3 per second. This reduces the risk of seizures in people with photosensitive epilepsy; it does not remove it. Flashing lights are also restricted on public roads, so keep flashing for shows and off-road use.</div>
   <div id="mobList"></div>
   <div id="mobVer" class="ver" style="margin-top:20px"></div>
-  <div style="margin-top:6px"><span id="mobPairState" class="ver"></span> · <a id="mobForget" class="viewlink">Forget this phone's pairing</a></div>
+  <div style="margin-top:6px"><a id="mobForget" class="viewlink">Forget this phone's pairing</a></div>
 </div>
 <header>
   <div class="logo">LED <b>DRIVER</b> EDITOR</div>
@@ -311,7 +312,7 @@ body.mobui #mob{display:block}
   </div>
 </div>
 </main>
-<footer id="status"><span id="ver" class="ver"></span><span id="pairState" class="ver"></span><span id="statusText">Ready.</span><button id="btnHelp" hidden>Driver help</button><a id="btnForget" class="viewlink" style="margin-left:auto">Forget this device's pairing</a><a id="btnSimple" class="viewlink" style="margin-left:14px">Phone version</a></footer>
+<footer id="status"><span id="ver" class="ver"></span><span id="statusText">Ready.</span><button id="btnHelp" hidden>Driver help</button><a id="btnForget" class="viewlink" style="margin-left:auto">Forget this device's pairing</a><a id="btnSimple" class="viewlink" style="margin-left:14px">Phone version</a></footer>
 <div id="ctx" class="ctx" role="menu" hidden></div>
 
 <dialog id="setup">
@@ -1333,7 +1334,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.09-e";
+const EDITOR_VERSION = "2026.12.09-h";
 function showVersion() {
   try { showPairState(); } catch (er) {}
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
@@ -1505,7 +1506,7 @@ async function bleUnlock(d) {
   }
   const r = await bleAsk("PAIR");
   const m = r.match(/^PAIRED ([0-9a-f]{32})$/);
-  if (m) { saveKey(d.id, m[1]); return; }
+  if (m) { saveKey(d.id, m[1]);  return; }
   const err = new Error("not paired"); err.code = "needpair"; throw err;
 }
 async function connectBle() {
@@ -1828,6 +1829,7 @@ function mobSync() {
   $("mobHint").hidden = on;
   $("mobSafe").hidden = $("safeBadge").hidden;
   $("mobWarn").hidden = !(dev.connected && dev.settingsOk && !dev.safe);
+  $("mobNote").hidden = !(dev.connected && dev.settingsOk && dev.safe);
   const box = $("mobList");
   if (!on) { box.innerHTML = ""; return; }
   const row = s => `<div class="prow${dev.active === s.slot ? " active" : ""}${s.en ? "" : " hid"}" data-slot="${s.slot}">` +
@@ -1875,9 +1877,6 @@ narrow.addEventListener("change", autoView);
 let forgetArmed = 0;
 function pairCount() { try { return Object.keys(JSON.parse(localStorage.getItem("ledkeys") || "{}") || {}).length; } catch (er) { return -1; } }
 function showPairState() {
-  const n = pairCount();
-  const t = n < 0 ? "Pairing storage unavailable in this browser" : n > 0 ? "Pairing saved on this device: yes" : "Pairing saved on this device: no";
-  $("pairState").textContent = t; $("mobPairState").textContent = t;
   const lab = forgetArmed ? "Tap again to forget" : null;
   $("btnForget").textContent = lab || "Forget this device's pairing"; $("mobForget").textContent = lab || "Forget this phone's pairing";
 }
