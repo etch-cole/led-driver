@@ -189,7 +189,7 @@ body.mobui #mob{display:block}
   <div class="card">
     <div class="stat"><span class="dot" id="mobDot"></span><span id="mobConn">Not connected</span></div>
     <div class="btns"><button id="mobBle" class="primary">Connect Bluetooth</button><button id="mobUsb">Connect USB</button></div>
-    <div class="hint" id="mobHint">First time on this phone: hold the board's button for 2 seconds until its light blinks, then tap Connect Bluetooth, choose “LED Driver” and accept the pairing request. After that, just tap Connect Bluetooth.</div>
+    <div class="hint" id="mobHint">First time on this phone: hold the board's button for 2 seconds until its light blinks, then tap Connect Bluetooth and choose “LED Driver”. After that, just tap Connect Bluetooth.</div>
     <div id="mobMsg"></div>
   </div>
   <div class="warn" id="mobWarn" hidden>Reduced-flash mode is off. Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it.</div>
@@ -1332,7 +1332,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.09-b";
+const EDITOR_VERSION = "2026.12.09-c";
 function showVersion() {
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
   $("ver").textContent = t; $("mobVer").textContent = t;
@@ -1363,6 +1363,7 @@ async function writeRaw(text) {
 
 function handleRx(line) {
   line = line.replace(/\r$/, "");
+  if (dev.authWait) { dev.authWait(line); return; }          // Bluetooth unlock handshake in progress
   if (line.startsWith("ACTIVE")) {                       // button pressed on the board
     const n = parseInt(line.slice(6), 10);
     dev.active = (n >= 0 && n < MAX_SLOTS) || n === 254 || n === 255 ? n : null;
@@ -1474,6 +1475,37 @@ async function startSession() {
   await refreshList();
   say("Connected to the board.", "ok");
 }
+// ---- Bluetooth unlock: the board gives each phone a secret the first time (button held 2 s),
+// then the phone proves it still has it with a fresh challenge every time. The secret never travels again.
+function loadKeys() { try { return JSON.parse(localStorage.getItem("ledkeys") || "{}") || {}; } catch (e) { return {}; } }
+function saveKey(id, hex) { try { const k = loadKeys(); k[id] = hex; localStorage.setItem("ledkeys", JSON.stringify(k)); } catch (e) {} }
+const hex2b = h => new Uint8Array(h.match(/../g).map(x => parseInt(x, 16)));
+const b2hex = b => Array.from(b).map(x => x.toString(16).padStart(2, "0")).join("");
+async function hmacHex(keyHex, nonceHex) {
+  const key = await crypto.subtle.importKey("raw", hex2b(keyHex), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b2hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, hex2b(nonceHex))));
+}
+function bleAsk(line) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => { dev.authWait = null; reject(new Error("the board did not answer")); }, 5000);
+    dev.authWait = l => { if (/^(CHAL|OK|ERR|PAIRED)/.test(l)) { clearTimeout(t); dev.authWait = null; resolve(l); } };
+    writeRaw(line + "\n").catch(err => { clearTimeout(t); dev.authWait = null; reject(err); });
+  });
+}
+async function bleUnlock(d) {
+  const keys = loadKeys();
+  const tries = keys[d.id] ? [keys[d.id]] : Object.values(keys).slice(0, 3);
+  for (const k of tries) {
+    const c = await bleAsk("HELLO");
+    if (!/^CHAL [0-9a-f]{32}$/.test(c)) throw new Error("unexpected answer: " + c);
+    const r = await bleAsk("AUTH " + await hmacHex(k, c.slice(5)));
+    if (r === "OK auth") return;
+  }
+  const r = await bleAsk("PAIR");
+  const m = r.match(/^PAIRED ([0-9a-f]{32})$/);
+  if (m) { saveKey(d.id, m[1]); return; }
+  const err = new Error("not paired"); err.code = "needpair"; throw err;
+}
 async function connectBle() {
   if (dev.connecting || dev.connected) return;
   hideError(); $("btnHelp").hidden = true;
@@ -1499,17 +1531,20 @@ async function connectBle() {
       step = "opening the channels";
       dev.bleRx = await svc.getCharacteristic(BLE_RXC);
       const tx = await svc.getCharacteristic(BLE_TXC);
-      step = "turning on replies (pairing)";
+      step = "turning on replies";
       await tx.startNotifications();
       tx.addEventListener("characteristicvaluechanged", ev => feed(dec.decode(ev.target.value, { stream: true })));
       d.addEventListener("gattserverdisconnected", () => { if (dev.connected && dev.mode === "ble") { dev.connected = false; onDisconnected(); } });
-      dev.bleDev = d; dev.mode = "ble";
+      dev.bleDev = d; dev.mode = "ble"; dev.connected = true; dev.buf = "";
+      step = "unlocking";
+      await bleUnlock(d);
     } catch (e) {
+      dev.connected = false; dev.mode = "usb"; dev.bleDev = dev.bleRx = null; dev.authWait = null;
       try { d.gatt.disconnect(); } catch (x) {}
-      showError("Unable to connect over Bluetooth. If this device hasn't been paired with the board before, hold the board's button for 2 seconds and try again. If it was paired before, remove “LED Driver” from the device's Bluetooth settings, hold the board's button for 2 seconds and pair again. (Details: " + step + " – " + ((e && (e.name || e.message) && ((e.name||"error") + ": " + (e.message||""))) || String(e) || "unknown") + ")");
+      if (e && e.code === "needpair") showError("The board doesn't recognise this phone yet. Hold the board's button for 2 seconds until its light blinks, then tap Connect Bluetooth again.");
+      else showError("Unable to connect over Bluetooth. Confirm that the board has power and that no other phone is connected to it. If this phone hasn't connected to the board before, hold the board's button for 2 seconds first. (Details: " + step + " – " + ((e && (e.name || e.message) && ((e.name||"error") + ": " + (e.message||""))) || String(e) || "unknown") + ")");
       return;
     }
-    dev.connected = true; dev.buf = "";
     await startSession();
   } finally {
     dev.connecting = false;
