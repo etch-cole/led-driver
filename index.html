@@ -1332,7 +1332,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.09-a";
+const EDITOR_VERSION = "2026.12.09-b";
 function showVersion() {
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
   $("ver").textContent = t; $("mobVer").textContent = t;
@@ -1506,7 +1506,7 @@ async function connectBle() {
       dev.bleDev = d; dev.mode = "ble";
     } catch (e) {
       try { d.gatt.disconnect(); } catch (x) {}
-      showError("Unable to connect over Bluetooth. If this device hasn't been paired with the board before, hold the board's button for 2 seconds and try again. If it was paired before, remove “LED Driver” from the device's Bluetooth settings, hold the board's button for 2 seconds and pair again. (Details: " + step + " – " + ((e && (e.name + ": " + e.message)) || "unknown") + ")");
+      showError("Unable to connect over Bluetooth. If this device hasn't been paired with the board before, hold the board's button for 2 seconds and try again. If it was paired before, remove “LED Driver” from the device's Bluetooth settings, hold the board's button for 2 seconds and pair again. (Details: " + step + " – " + ((e && (e.name || e.message) && ((e.name||"error") + ": " + (e.message||""))) || String(e) || "unknown") + ")");
       return;
     }
     dev.connected = true; dev.buf = "";
