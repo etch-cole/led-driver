@@ -103,6 +103,7 @@ aside h3{margin:4px 0;font-size:11px;letter-spacing:.1em;color:var(--mut);text-t
 .card h3{margin:0 0 10px;font-size:11px;letter-spacing:.1em;color:var(--mut);text-transform:uppercase;font-weight:600}
 .grid{display:flex;flex-wrap:wrap;gap:10px}
 .grid label{min-width:0}
+.warn.ghost{visibility:hidden}   /* keeps its space, so the panel does not jump while a slider is dragged */
 .warn{margin-top:10px;padding:8px 10px;border:1px solid #5c4515;background:#2c2209;color:#ffd58a;border-radius:6px;font-size:12px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .lights{display:grid;grid-template-columns:repeat(2,64px);gap:10px;justify-content:center;margin:6px 0 12px;padding:14px;border-radius:10px;background:#07080a;border:1px solid var(--line)}
@@ -1017,7 +1018,8 @@ function fillInspector() {
     note = `Fades from ${c.level} to ${c.level2} over ${c.len} ms`;
   }
   $("iNote").textContent = note;
-  $("iWarn").hidden = !cs.some(x => x.type === "T" && x.hz >= 3);
+  $("iWarn").hidden = !cs.some(x => x.type === "T");
+  $("iWarn").classList.toggle("ghost", !cs.some(x => x.type === "T" && x.hz >= 3));
 }
 
 function geom(c, lane, start, len) {
@@ -1093,7 +1095,7 @@ $("iHzS").addEventListener("input", e => {
   cs.forEach(c => { c.hz = hz; });
   $("iHz").value = hz; $("iHz").placeholder = ""; e.target.style.opacity = "";
   pushUndo("hz" + cs.map(c => c.id).join("."), before); markChanged(); renderTimeline();
-  $("iWarn").hidden = hz < 3;
+  $("iWarn").classList.toggle("ghost", hz < 3);
 });
 bind("iHz",    (c, el) => { c.hz = clamp(Math.round(+el.value * 100) / 100 || 5, 0.1, MAX_STROBE_HZ); }, true);
 bind("iDuty",  (c, el) => { c.duty = clamp(Math.round(+el.value) || 50, 1, 99); }, true);
@@ -1334,7 +1336,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.09-h";
+const EDITOR_VERSION = "2026.12.09-i";
 function showVersion() {
   try { showPairState(); } catch (er) {}
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
