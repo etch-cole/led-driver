@@ -1,0 +1,1724 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LED Driver Editor</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#0d0e11; --panel:#15171c; --panel2:#1c1f26; --line:#2a2e37; --line2:#363b47;
+  --text:#e9ebf0; --mut:#8a909c; --solid:#ffb020; --strobe:#38bdf8; --rand:#c084fc; --breathe:#34d399;
+  --ok:#4ade80; --bad:#f87171; --accent:#ffb020;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.4 var(--sans);display:flex;flex-direction:column;min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--mut)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.primary{background:var(--accent);color:#1a1200;border-color:var(--accent);font-weight:600}
+button.primary:hover:not(:disabled){filter:brightness(1.1)}
+button.danger:hover:not(:disabled){border-color:var(--bad);color:var(--bad)}
+input,select{background:#0f1115;border:1px solid var(--line2);border-radius:6px;padding:5px 8px;min-width:0}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input[type=number]{font-family:var(--mono);width:90px}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent)}
+label{color:var(--mut);font-size:12px;display:flex;flex-direction:column;gap:3px}
+
+header{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.logo{font-weight:700;letter-spacing:.12em;font-size:13px}
+.logo b{color:var(--accent)}
+.pill{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--mut);margin-left:auto}
+#safeBadge{margin-left:0;padding:3px 10px;border:1px solid var(--breathe);border-radius:999px;color:var(--breathe);font-weight:600}
+#safeBadge[hidden]{display:none}
+.dot{width:9px;height:9px;border-radius:50%;background:#555}
+.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.banner{background:#3a2a0c;color:#ffd58a;padding:8px 16px;font-size:13px;border-bottom:1px solid #5c4515}
+
+main{flex:1;display:grid;grid-template-columns:300px 1fr;min-height:0}
+aside{border-right:1px solid var(--line);background:var(--panel);padding:12px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+aside h3{margin:4px 0;font-size:11px;letter-spacing:.1em;color:var(--mut);text-transform:uppercase;font-weight:600}
+.slot{display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;cursor:pointer;background:var(--panel2)}
+.slot:hover{border-color:var(--mut)}
+.slot.cur{border-color:var(--accent)}
+.slot.empty{background:transparent;color:var(--mut);border-style:dashed}
+.slot .n{display:none}
+.slot .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot.off .nm{opacity:.45}
+.slot input.en{width:15px;height:15px;margin:0;padding:0;accent-color:var(--accent);cursor:pointer}
+.slot .act{width:8px;height:8px;border-radius:50%;background:transparent}
+.slot .act.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.slot button{padding:0 6px;font-size:12px;line-height:20px}
+.hint{color:var(--mut);font-size:12px}
+
+.content{padding:14px 16px;display:flex;flex-direction:column;gap:12px;min-width:0;overflow:auto}
+.content>*{flex-shrink:0}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.seg{display:flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;padding:6px 12px}
+.seg button.on{color:#111}
+.seg button[data-t=S].on{background:var(--solid)}
+.seg button[data-t=T].on{background:var(--strobe)}
+.seg button[data-t=R].on{background:var(--rand)}
+.seg button[data-t=B].on{background:var(--breathe)}
+
+.tl{display:flex;border:1px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden;position:relative}
+.labels{flex:none;width:92px;border-right:1px solid var(--line);background:var(--panel2)}
+.labels .corner{height:30px;border-bottom:1px solid var(--line)}
+.labels .lab{height:46px;padding:5px 8px;border-bottom:1px solid var(--line);font-size:12px}
+.labels .lab:last-child{border-bottom:0}
+.labels .lab b{display:block}
+.labels .lab span{color:var(--mut);font-family:var(--mono);font-size:11px}
+.labels .lab{cursor:pointer}
+.labels .lab.target{box-shadow:inset 3px 0 0 var(--accent);background:rgba(255,176,32,.08)}
+.scroll{flex:1;overflow-x:auto;overflow-y:hidden;min-width:0}
+#canvas{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
+.ruler{position:absolute;left:0;right:0;top:0;height:30px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.tick{position:absolute;top:0;height:100%;border-left:1px solid var(--line2);padding:3px 0 0 4px;font:11px var(--mono);color:var(--mut)}
+.track{position:absolute;height:46px;border-bottom:1px solid var(--line)}
+.track:nth-of-type(odd){background-color:rgba(255,255,255,.015)}
+.beyond{position:absolute;top:0;bottom:0;background:rgba(0,0,0,.45);pointer-events:none}
+#loopH{position:absolute;top:0;height:30px;width:18px;margin-left:-9px;cursor:ew-resize;z-index:6}
+#loopH::before{content:"";position:absolute;left:7px;top:0;bottom:0;width:4px;background:var(--accent);border-radius:2px}
+#loopH::after{content:"LOOP";position:absolute;left:15px;top:8px;font:700 10px var(--mono);color:var(--accent);letter-spacing:.08em}
+#loopLine{position:absolute;top:30px;bottom:0;width:2px;margin-left:-1px;background:var(--accent);pointer-events:none;z-index:5}
+#ph{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 8px #fff;z-index:5;display:none;pointer-events:none}
+.clip{position:absolute;border-radius:5px;border:1px solid rgba(255,255,255,.35);cursor:grab;overflow:hidden;z-index:2;display:flex;align-items:center}
+.clip.sel{outline:2px solid #fff;outline-offset:1px;z-index:3}
+.clip.t-S{background:var(--solid)}
+.clip.t-B{background:var(--breathe)}
+.clip.t-T{background-color:var(--strobe)}
+.clip.t-R{background:repeating-linear-gradient(115deg,var(--rand) 0 7px,rgba(0,0,0,.35) 7px 10px,var(--rand) 10px 13px,rgba(0,0,0,.35) 13px 22px)}
+.clip .cl{position:relative;font:700 11px var(--mono);color:#111;padding:1px 5px;background:rgba(255,255,255,.55);border-radius:3px;margin-left:5px;pointer-events:none;white-space:nowrap}
+.clip .hl,.clip .hr{position:absolute;top:0;bottom:0;width:7px;cursor:ew-resize}
+.clip .hl{left:0}.clip .hr{right:0}
+
+.lower{display:grid;grid-template-columns:minmax(300px,1fr) minmax(300px,380px);gap:12px}
+.card{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:12px}
+.card h3{margin:0 0 10px;font-size:11px;letter-spacing:.1em;color:var(--mut);text-transform:uppercase;font-weight:600}
+.grid{display:flex;flex-wrap:wrap;gap:10px}
+.grid label{min-width:0}
+.warn{margin-top:10px;padding:8px 10px;border:1px solid #5c4515;background:#2c2209;color:#ffd58a;border-radius:6px;font-size:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.lights{display:grid;grid-template-columns:repeat(2,64px);gap:10px;justify-content:center;margin:6px 0 12px;padding:14px;border-radius:10px;background:#07080a;border:1px solid var(--line)}
+.led{width:64px;height:30px;border-radius:15px;background:#1a1a1a;position:relative}
+.led i{position:absolute;inset:0;border-radius:15px;background:#fff;opacity:0;box-shadow:0 0 18px 4px #fff}
+.led span{position:absolute;inset:0;display:grid;place-items:center;font:700 10px var(--mono);color:#555;z-index:1}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.actions .wide{grid-column:1/-1}
+#canvas.draw{cursor:crosshair}
+#marq{position:absolute;display:none;border:1px solid var(--accent);background:rgba(255,176,32,.12);z-index:7;pointer-events:none}
+#cur{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed #5eead4;z-index:4;pointer-events:none}
+#cur::before{content:"";position:absolute;left:-7px;top:0;border:6px solid transparent;border-top:9px solid #5eead4;border-bottom:0}
+#mode button.on{background:var(--accent)}
+.bar2{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar2 button{padding:4px 10px;font-size:13px}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line2);border-radius:10px;padding:18px 22px;max-width:560px;width:calc(100% - 32px)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h3{margin:0 0 12px;font-size:14px}
+dialog table{width:100%;border-collapse:collapse;font-size:13px}
+dialog td{padding:4px 0;border-bottom:1px solid var(--line);vertical-align:top}
+dialog td:first-child{font-family:var(--mono);color:var(--accent);white-space:nowrap;padding-right:16px}
+dialog .row{margin-top:14px;justify-content:flex-end}
+fieldset{min-width:0}
+.banner.err{background:#3b1414;color:#ffb4b4;border-bottom:1px solid #6b2a2a;display:flex;gap:12px;align-items:center}
+.banner.err span{flex:1}
+.banner.err button{padding:0 8px;background:transparent;border-color:transparent;color:inherit}
+.dot.busy{background:var(--accent);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.rodbar{display:flex;align-items:center;gap:12px;padding:8px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--panel2)}
+.rodbar span{flex:1;color:var(--mut)}
+.grp{font-size:11px;letter-spacing:.1em;color:var(--mut);text-transform:uppercase;margin:10px 0 2px}
+.slot .lock{width:12px;height:12px;color:var(--mut);flex:none}
+.slot button:disabled{opacity:.25;cursor:default}
+.ctx{position:fixed;z-index:50;min-width:200px;padding:4px;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+.ctx button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:5px;padding:6px 10px;font-size:13px}
+.ctx button:hover:not(:disabled){background:var(--accent);color:#1a1200}
+.ctx .sep{height:1px;background:var(--line);margin:4px 2px}
+.setrow{display:flex;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}
+label.chk{flex-direction:row;align-items:center;gap:10px;color:var(--text);font-size:14px;cursor:pointer}
+label.chk input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.setrow label.inl{margin-left:auto;flex-direction:row;align-items:center;gap:8px}
+#btnHelp{margin-left:auto;padding:2px 10px;font-size:12px}
+dialog a{color:var(--accent)}
+footer{padding:8px 16px;border-top:1px solid var(--line);background:var(--panel);font-size:12px;color:var(--mut);min-height:34px;display:flex;gap:10px;align-items:center}
+footer.ok{color:var(--ok)} footer.bad{color:var(--bad)}
+.dirty{color:var(--accent);font-size:12px}
+@media(max-width:900px){main{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}.lower{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">LED <b>DRIVER</b> EDITOR</div>
+  <div class="pill"><span class="dot" id="dot"></span><span id="conn">Not connected</span></div>
+  <div class="pill" id="safeBadge" hidden title="The board limits flashing to 3 per second">Reduced-flash mode on</div>
+  <button id="btnConn" class="primary">Connect USB</button>
+  <button id="btnBle">Connect Bluetooth</button>
+  <button id="btnSetup">⚙ Setup</button>
+  <button id="btnKeys">⌨ Shortcuts</button>
+</header>
+<div id="errBar" class="banner err" hidden><span id="errMsg"></span><button id="errX" aria-label="Dismiss">✕</button></div>
+<div id="noSerial" class="banner" hidden>This browser can't connect to the board. Use Chrome or Edge on a computer (USB or Bluetooth), Chrome on Android (Bluetooth), or the Bluefy browser on iPhone (Bluetooth). You can still design and export profiles here.</div>
+
+<main>
+<aside>
+  <h3>On the board</h3>
+  <div id="slots"></div>
+  <div class="row">
+    <button id="btnNew">+ New profile</button>
+    <button id="btnRefresh" disabled>Refresh</button>
+  </div>
+  <h3 style="margin-top:14px">Files</h3>
+  <div class="row">
+    <button id="btnExport">Export</button>
+    <button id="btnImport">Import</button>
+    <input id="file" type="file" accept=".txt,text/plain" hidden>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="bar">
+    <label>Name <input id="name" maxlength="16" style="width:170px"></label>
+    <label hidden>Save to slot <select id="slot"></select></label>
+    <label>Loop length (ms) <input id="loop" type="number" min="100" max="600000" step="10"></label>
+    <label>Snap <select id="snap">
+      <option value="1">1 ms</option><option value="5">5 ms</option><option value="10">10 ms</option><option value="25">25 ms</option><option value="50" selected>50 ms</option>
+      <option value="100">100 ms</option><option value="250">250 ms</option><option value="500">500 ms</option></select></label>
+    <label>Zoom <input id="zoom" type="range" min="0" max="100" step="0.5" style="width:150px"></label>
+    <button id="btnFit">Fit</button>
+    <label>New clip type
+      <div class="seg" id="tool"><button data-t="S" class="on">Solid</button><button data-t="T">Strobe</button><button data-t="R">Random</button><button data-t="B">Fade</button></div>
+    </label>
+    <span class="dirty" id="dirty" hidden>● unsaved changes</span>
+  </div>
+
+  <div id="roBar" class="rodbar" hidden><span>Base profile (read-only)</span><button id="btnCopy" class="primary">Make a copy</button></div>
+  <div class="bar2">
+    <div class="seg" id="mode"><button data-m="select">Select</button><button data-m="draw" class="on">Draw</button></div>
+    <button id="eUndo">↶ Undo</button><button id="eRedo">↷ Redo</button>
+    <button id="eCut">Cut</button><button id="eCopy">Copy</button><button id="ePaste">Paste</button>
+    <button id="eSplit">Split at cursor</button>
+    <button id="eDel" class="danger">Delete</button>
+  </div>
+  <div class="tl">
+    <div class="labels"><div class="corner"></div><div id="labs"></div></div>
+    <div class="scroll" id="scroll">
+      <div id="canvas">
+        <div class="ruler" id="ruler"></div>
+        <div id="tracks"></div>
+        <div id="clips"></div>
+        <div class="beyond" id="beyond"></div>
+        <div id="marq"></div>
+        <div id="cur"></div>
+        <div id="loopLine"></div>
+        <div id="loopH"></div>
+        <div id="ph"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="lower">
+    <div class="card" id="insp">
+      <h3 id="inspTitle">Selected clip</h3>
+      <div id="inspNone" class="hint">No clip selected</div>
+      <fieldset id="inspBody" hidden style="border:0;margin:0;padding:0">
+        <div class="grid">
+          <label id="lLane">Light <select id="iLane"></select></label>
+          <label>Type <select id="iType"><option value="" hidden>Mixed</option><option value="S">Solid</option><option value="T">Strobe</option><option value="R">Random</option><option value="B">Fade</option></select></label>
+          <label id="lStart">Start (ms) <input id="iStart" type="number" step="10" min="0"></label>
+          <label id="lLen">Length (ms) <input id="iLen" type="number" step="10" min="10"></label>
+        </div>
+        <div class="grid" style="margin-top:10px">
+          <label id="lBright">Brightness <span class="row"><input id="iLevel" type="range" min="0" max="255" style="width:150px"><input id="iLevelN" type="number" min="0" max="255" style="width:76px"></span></label>
+          <label id="lTo" hidden>To brightness <span class="row"><input id="iLevel2" type="range" min="0" max="255" style="width:150px"><input id="iLevel2N" type="number" min="0" max="255" style="width:76px"></span></label>
+          <label id="lFreq">Frequency (Hz) <span class="row"><input id="iHzS" type="range" min="0.1" max="9" step="0.1" style="width:150px"><input id="iHz" type="number" step="0.1" min="0.1" max="9" style="width:76px"></span></label>
+          <label id="lDuty">Duty cycle (%) <input id="iDuty" type="number" step="5" min="1" max="99" style="width:80px"></label>
+        </div>
+        <div class="grid" id="gRand" style="margin-top:10px">
+          <label>On min (ms) <input id="iOnMin" type="number" step="10" min="10" max="60000"></label>
+          <label>On max (ms) <input id="iOnMax" type="number" step="10" min="10" max="60000"></label>
+          <label>Off min (ms) <input id="iOffMin" type="number" step="10" min="10" max="60000"></label>
+          <label>Off max (ms) <input id="iOffMax" type="number" step="10" min="10" max="60000"></label>
+          <label id="lSeed">Seed <span class="row"><input id="iSeed" type="number" min="0" style="width:90px"><button id="btnSeed" title="Pick a new random pattern">Reroll</button></span></label>
+        </div>
+        <div class="hint" id="iNote" style="margin-top:8px"></div>
+        <div class="warn" id="iWarn" hidden>Flashing between about 3 and 30 times a second can trigger seizures in people with photosensitive epilepsy, and flashing lights are restricted on public roads. Best kept for shows and off-road use.</div>
+        <div class="row" style="margin-top:10px"><button id="btnDup">Duplicate</button><button id="btnDel" class="danger">Delete clip</button></div>
+      </fieldset>
+    </div>
+
+    <div class="card">
+      <h3>Preview and save</h3>
+      <div class="hint" id="safeNote" hidden>Reduced-flash mode is on. The board limits flashing to 3 per second, so what you see on the lights can be calmer than the preview here. This reduces the risk of seizures; it does not remove it.</div>
+      <div class="warn" id="safeOffNote" hidden>Reduced-flash mode is off. Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it. The unlock switch on the board is closed. Open it to limit flashing to 3 per second. This reduces the risk; it does not remove it.</div>
+      <div class="lights" id="lights"></div>
+      <div class="actions">
+        <button id="btnSim" class="wide">▶ Simulate here</button>
+        <button id="btnPrev" disabled>Try on lights</button>
+        <button id="btnOff" disabled>Lights off</button>
+        <button id="btnSave" class="primary wide" disabled>Save to board</button>
+      </div>
+    </div>
+  </div>
+</div>
+</main>
+<footer id="status"><span id="statusText">Ready.</span><button id="btnHelp" hidden>Driver help</button></footer>
+<div id="ctx" class="ctx" role="menu" hidden></div>
+
+<dialog id="setup">
+  <h3>Setup</h3>
+  <div class="setrow"><label class="chk"><input type="checkbox" id="setBase">Show base profiles</label></div>
+  <div class="setrow"><label class="chk"><input type="checkbox" id="setOff">Off mode</label></div>
+  <div class="setrow" style="flex-wrap:wrap;row-gap:12px"><label class="chk"><input type="checkbox" id="setAll">Play all mode</label>
+    <div style="flex-basis:100%;display:flex;align-items:center;gap:16px;padding-left:26px;flex-wrap:wrap">
+      <label class="chk" style="white-space:nowrap"><input type="radio" name="allMode" id="setModeTime">Timed</label>
+      <label class="inl" style="white-space:nowrap;margin-left:auto">Seconds per profile <input type="number" id="setSecs" min="3" max="600" step="1" style="width:80px"></label>
+    </div>
+    <div style="flex-basis:100%;display:flex;align-items:center;gap:16px;padding-left:26px;flex-wrap:wrap">
+      <label class="chk" style="white-space:nowrap"><input type="radio" name="allMode" id="setModeLoops">Sequence based</label>
+      <label class="inl" style="white-space:nowrap;margin-left:auto">Loops per profile <input type="number" id="setLoops" min="1" max="99" step="1" style="width:80px"></label>
+    </div></div>
+  <div class="setrow"><span>Reduced-flash mode</span><span id="setSafe" class="hint" style="margin-left:auto"></span></div>
+  <div class="hint" id="setNote" style="margin-top:10px"></div>
+  <form method="dialog" class="row"><button class="primary">Done</button></form>
+</dialog>
+
+<dialog id="drivers">
+  <h3>No board in the list?</h3>
+  <table>
+    <tr><td>Check the cable</td><td>Use a USB cable that carries data. Some cables only charge.</td></tr>
+    <tr><td>Find the chip</td><td>On Windows, open Device Manager and look under Ports (COM &amp; LPT) with the board plugged in. The name shows the chip, for example “Silicon Labs CP210x” or “USB-SERIAL CH340”. An unknown device means the driver is missing.</td></tr>
+    <tr><td>CP210x</td><td><a href="https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers" target="_blank" rel="noopener">Silicon Labs driver download</a></td></tr>
+    <tr><td>CH340 / CH341</td><td><a href="https://learn.sparkfun.com/tutorials/how-to-install-ch340-drivers/all" target="_blank" rel="noopener">CH340 install guide with download</a></td></tr>
+  </table>
+  <form method="dialog" class="row"><button class="primary">Close</button></form>
+</dialog>
+
+<dialog id="keys">
+  <h3>Keyboard and mouse shortcuts</h3>
+  <table>
+    <tr><td>V / D</td><td>Select mode / Draw mode</td></tr>
+    <tr><td>Drag on empty lane</td><td>Draw a clip (Draw mode) or box-select (Select mode)</td></tr>
+    <tr><td>Shift or Ctrl + drag</td><td>Box-select in either mode</td></tr>
+    <tr><td>Shift or Ctrl + click</td><td>Add or remove a clip from the selection</td></tr>
+    <tr><td>Drag clip / its edges</td><td>Move or resize (selected clips move and resize together)</td></tr>
+    <tr><td>Click the ruler</td><td>Place the cursor (where Paste goes and Split cuts)</td></tr>
+    <tr><td>Ctrl+A / Esc</td><td>Select all / deselect</td></tr>
+    <tr><td>Ctrl+C / X / V</td><td>Copy / cut / paste at the cursor (on the light chosen in the left column, if any)</td></tr>
+    <tr><td>Click a light name</td><td>Make Ctrl+V paste onto that light; click again to go back to the original lights</td></tr>
+    <tr><td>Right-click a lane or a light name</td><td>Paste on that light, select its clips</td></tr>
+    <tr><td>Ctrl+D</td><td>Duplicate after the selection</td></tr>
+    <tr><td>Delete / Backspace</td><td>Delete the selection</td></tr>
+    <tr><td>S</td><td>Split at the cursor</td></tr>
+    <tr><td>Arrow keys</td><td>Nudge (Shift = 10x). Left/right = time, up/down = lane</td></tr>
+    <tr><td>Ctrl+Z / Ctrl+Shift+Z</td><td>Undo / redo (Ctrl+Y also redoes)</td></tr>
+    <tr><td>Space</td><td>Start / stop simulation</td></tr>
+    <tr><td>Ctrl + scroll</td><td>Zoom around the pointer</td></tr>
+    <tr><td>Drag LOOP marker</td><td>Set loop length (grab it in the ruler)</td></tr>
+  </table>
+  <form method="dialog" class="row"><button class="primary">Close</button></form>
+</dialog>
+
+<script>
+"use strict";
+// ============================================================================
+// Constants (must match the firmware)
+// ============================================================================
+const PINS = [27, 33, 18, 21, 25, 26];
+const MAX_SLOTS = 16, BASE_SLOTS = 6, MAX_CLIPS = 64, MIN_LEN = 10, MAX_LOOP = 600000;
+const RULER_H = 30, TRACK_H = 46, PAD_R = 48;
+const GLOBAL_MAX = 250, MAX_STROBE_HZ = 9;   // capped for photosensitivity
+const PPS_MIN = 30, PPS_MAX = 4000;
+const ppsToSlider = p => 100 * Math.log(p / PPS_MIN) / Math.log(PPS_MAX / PPS_MIN);
+const sliderToPps = v => PPS_MIN * Math.pow(PPS_MAX / PPS_MIN, v / 100);
+
+const $ = id => document.getElementById(id);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// ============================================================================
+// Editor state
+// ============================================================================
+let uid = 1;
+const S = {
+  name: "New profile", slot: 6, loopMs: 2000, clips: [],
+  sel: new Set(), pasteLane: null, cursor: 0, readOnly: false, snap: 50, pps: 200, tool: "S", dirty: false, loadedSlot: null,
+};
+const rndSeed = () => 1 + Math.floor(Math.random() * 9999);
+function mkClip(type, lane, start, len) {
+  return { id: uid++, type, lane, start, len, level: type === "B" ? 0 : 255, level2: 255, hz: 5, duty: 50,
+           onMin: 60, onMax: 150, offMin: 50, offMax: 650, seed: rndSeed() };
+}
+const clipById = id => S.clips.find(c => c.id === id);
+const overlaps = (id, lane, start, len) =>
+  S.clips.some(c => c.id !== id && c.lane === lane && start < c.start + c.len && c.start < start + len);
+const maxEnd = () => S.clips.reduce((m, c) => Math.max(m, c.start + c.len), 0);
+const snapV = ms => S.snap > 0 ? Math.round(ms / S.snap) * S.snap : Math.round(ms);
+const fmtMs = ms => ms >= 1000 ? (ms / 1000).toFixed(ms % 1000 ? (ms % 100 ? 2 : 1) : 0) + "s" : ms + "ms";
+
+function say(msg, kind) {
+  $("statusText").textContent = msg;
+  $("status").className = kind || "";
+}
+function markChanged() {
+  S.dirty = true;
+  simDirty = true;
+  $("dirty").hidden = false;
+}
+
+// ============================================================================
+// Timeline rendering
+// ============================================================================
+function renderLabels() {
+  $("labs").innerHTML = PINS.map((p, i) =>
+    `<div class="lab${S.pasteLane === i ? " target" : ""}" data-lane="${i}" title="Click to paste onto this light"><b>LED ${i + 1}</b></div>`).join("");
+}
+
+function renderTimeline() {
+  const px = S.pps / 1000, W = Math.round(S.loopMs * px);
+  const canvas = $("canvas");
+  canvas.style.width = (W + PAD_R) + "px";
+  canvas.style.height = (RULER_H + 6 * TRACK_H) + "px";
+
+  // ruler: pick a tick step that is at least ~70 px apart
+  const steps = [50, 100, 250, 500, 1000, 2000, 5000, 10000, 30000, 60000];
+  const step = steps.find(s => s * px >= 70) || 60000;
+  let r = "";
+  for (let t = 0; t <= S.loopMs; t += step) {
+    r += `<div class="tick" style="left:${Math.round(t * px)}px">${fmtMs(t)}</div>`;
+  }
+  $("ruler").innerHTML = r;
+
+  // tracks with grid lines
+  const snapPx = S.snap * px, majorPx = step * px;
+  const bgs = [], sizes = [];
+  if (snapPx >= 6) { bgs.push("linear-gradient(to right,rgba(255,255,255,.05) 1px,transparent 1px)"); sizes.push(snapPx + "px 100%"); }
+  bgs.push("linear-gradient(to right,rgba(255,255,255,.13) 1px,transparent 1px)"); sizes.push(majorPx + "px 100%");
+  let tr = "";
+  for (let i = 0; i < 6; i++) {
+    tr += `<div class="track" data-lane="${i}" style="top:${RULER_H + i * TRACK_H}px;width:${W}px;background-image:${bgs.join(",")};background-size:${sizes.join(",")}"></div>`;
+  }
+  $("tracks").innerHTML = tr;
+
+  // clips
+  let cl = "";
+  for (const c of S.clips) {
+    const w = Math.max(14, c.len * px), eh = Math.min(7, Math.floor(w / 3));
+    let extra = "";
+    if (c.type === "T") {
+      const period = 1000 / c.hz * px, on = period * c.duty / 100;
+      if (period >= 4) extra = `background-image:repeating-linear-gradient(90deg,transparent 0 ${on.toFixed(2)}px,rgba(0,0,0,.55) ${on.toFixed(2)}px ${period.toFixed(2)}px);`;
+    }
+    if (c.type === "B") {
+      const a = 12 + 88 * c.level / 255, b = 12 + 88 * c.level2 / 255;
+      extra = `background:linear-gradient(90deg,color-mix(in srgb,var(--breathe) ${a.toFixed(0)}%,transparent),color-mix(in srgb,var(--breathe) ${b.toFixed(0)}%,transparent));`;
+    }
+    const label = c.type === "S" ? c.level : c.type === "T" ? c.hz + "Hz" : c.type === "B" ? c.level + "→" + c.level2 : "random";
+    cl += `<div class="clip t-${c.type}${S.sel.has(c.id) ? " sel" : ""}" data-id="${c.id}" style="left:${(c.start * px).toFixed(1)}px;width:${w.toFixed(1)}px;top:${RULER_H + c.lane * TRACK_H + 4}px;height:${TRACK_H - 8}px;opacity:${c.type === "B" ? 1 : (0.4 + 0.6 * c.level / 255).toFixed(2)};${extra}">` +
+          `<i class="hl" style="width:${eh}px"></i>${w > 46 ? `<span class="cl">${label}</span>` : ""}<i class="hr" style="width:${eh}px"></i></div>`;
+  }
+  $("clips").innerHTML = cl;
+
+  $("beyond").style.left = W + "px";
+  $("beyond").style.width = PAD_R + "px";
+  $("loopH").style.left = W + "px";
+  $("loopLine").style.left = W + "px";
+  S.cursor = Math.min(S.cursor, S.loopMs);
+  $("cur").style.left = Math.round(S.cursor * px) + "px";
+}
+
+// ============================================================================
+// Selection, mouse interaction, clipboard, undo / redo
+// ============================================================================
+let drag = null, editMode = "draw", clipboard = [];
+const undoStack = [], redoStack = [];
+let lastUndoKey = "", lastUndoTime = 0;
+
+const snapshot = () => JSON.stringify({ loopMs: S.loopMs, clips: S.clips });
+// Remember the state from BEFORE a change. A repeated key within 1 s is merged
+// into one undo step (sliders, arrow-key nudging).
+function pushUndo(key, before) {
+  const now = Date.now();
+  if (key && key === lastUndoKey && now - lastUndoTime < 1000) { lastUndoTime = now; return; }
+  lastUndoKey = key || ""; lastUndoTime = now;
+  undoStack.push(before || snapshot());
+  if (undoStack.length > 100) undoStack.shift();
+  redoStack.length = 0;
+  updateEditButtons();
+}
+function restore(json) {
+  const st = JSON.parse(json);
+  S.loopMs = st.loopMs; S.clips = st.clips;
+  S.sel = new Set([...S.sel].filter(id => S.clips.some(c => c.id === id)));
+  $("loop").value = S.loopMs;
+  markChanged(); renderTimeline(); fillInspector();
+}
+function undo() {
+  if (!undoStack.length) return;
+  redoStack.push(snapshot()); restore(undoStack.pop()); lastUndoKey = ""; say("Undo");
+}
+function redo() {
+  if (!redoStack.length) return;
+  undoStack.push(snapshot()); restore(redoStack.pop()); lastUndoKey = ""; say("Redo");
+}
+function updateEditButtons() {
+  $("eUndo").disabled = !undoStack.length || S.readOnly;
+  $("eRedo").disabled = !redoStack.length || S.readOnly;
+  const has = S.sel.size > 0, ro = S.readOnly;
+  $("eCopy").disabled = !has;
+  $("eCut").disabled = $("eDel").disabled = !has || ro;
+  $("ePaste").disabled = !clipboard.length || ro;
+  $("eSplit").disabled = ro;
+}
+
+const selClips = () => S.clips.filter(c => S.sel.has(c.id));
+function setMode(m) {
+  editMode = m;
+  [...$("mode").children].forEach(b => b.classList.toggle("on", b.dataset.m === m));
+  $("canvas").classList.toggle("draw", m === "draw");
+}
+$("mode").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setMode(b.dataset.m); });
+setMode("draw");
+
+function setCursor(ms) {
+  S.cursor = clamp(snapV(ms), 0, S.loopMs);
+  $("cur").style.left = Math.round(S.cursor * S.pps / 1000) + "px";
+}
+
+function pointerInfo(e) {
+  const rect = $("canvas").getBoundingClientRect();
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  return { x, y, ms: x / (S.pps / 1000), lane: Math.floor((y - RULER_H) / TRACK_H) };
+}
+function commitDrag() {
+  if (drag && !drag.committed && drag.snap) { pushUndo(null, drag.snap); drag.committed = true; }
+}
+
+// Can every clip in `orig` (id -> {start, lane}) move by ds ms and dl lanes?
+function canShift(orig, ds, dl) {
+  for (const [id, o] of orig) {
+    const c = clipById(id), ns = o.start + ds, nl = o.lane + dl;
+    if (ns < 0 || ns + c.len > S.loopMs || nl < 0 || nl > 5) return false;
+    if (S.clips.some(x => !orig.has(x.id) && x.lane === nl && ns < x.start + x.len && x.start < ns + c.len)) return false;
+  }
+  return true;
+}
+function applyShift(orig, ds, dl) {
+  for (const [id, o] of orig) { const c = clipById(id); c.start = o.start + ds; c.lane = o.lane + dl; }
+}
+
+$("canvas").addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
+  const p = pointerInfo(e);
+  if (e.target.id === "loopH") { if (S.readOnly) return; drag = { mode: "loop", snap: snapshot() }; e.preventDefault(); return; }
+  if (p.y < RULER_H) { drag = { mode: "cursor" }; setCursor(p.ms); e.preventDefault(); return; }
+  const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+
+  const el = e.target.closest(".clip");
+  if (el) {
+    const c = clipById(+el.dataset.id);
+    if (additive) {                                   // toggle in / out of the selection
+      if (S.sel.has(c.id)) S.sel.delete(c.id); else S.sel.add(c.id);
+      renderTimeline(); fillInspector(); e.preventDefault(); return;
+    }
+    if (S.readOnly) { S.sel = new Set([c.id]); renderTimeline(); fillInspector(); e.preventDefault(); return; }
+    const r = el.getBoundingClientRect(), lx = e.clientX - r.left;
+    const eh = Math.min(7, Math.floor(r.width / 3));
+    const mode = lx < eh ? "resizeL" : (lx > r.width - eh ? "resizeR" : "move");
+    if (!S.sel.has(c.id)) S.sel = new Set([c.id]);
+    drag = { mode, id: c.id, grab: p.ms - c.start, start0: c.start, len0: c.len, snap: snapshot(), committed: false, moved: false,
+             orig: new Map(selClips().map(o => [o.id, { start: o.start, lane: o.lane, len: o.len }])) };
+    renderTimeline(); fillInspector();
+    e.preventDefault(); return;
+  }
+
+  // empty space: box-select (Select mode, or Shift/Ctrl held) or draw a clip
+  if (editMode === "select" || additive || S.readOnly) {
+    drag = { mode: "marquee", x0: p.x, y0: p.y, ms0: p.ms, moved: false, base: additive ? new Set(S.sel) : new Set() };
+    if (!additive) { S.sel = new Set(); renderTimeline(); fillInspector(); }
+    e.preventDefault(); return;
+  }
+  if (p.lane < 0 || p.lane > 5) return;
+  const g = S.snap || 1;
+  const start = clamp(Math.floor(p.ms / g) * g, 0, S.loopMs - MIN_LEN);
+  if (p.ms > S.loopMs || overlaps(0, p.lane, start, MIN_LEN)) { S.sel = new Set(); renderTimeline(); fillInspector(); return; }
+  if (S.clips.length >= MAX_CLIPS) { say("A profile can hold " + MAX_CLIPS + " clips at most.", "bad"); return; }
+  const before = snapshot();
+  const c = mkClip(S.tool, p.lane, start, MIN_LEN);
+  S.clips.push(c);
+  S.sel = new Set([c.id]);
+  pushUndo(null, before); markChanged();
+  drag = { mode: "resizeR", id: c.id, start0: start, len0: MIN_LEN, fresh: true, committed: true };
+  renderTimeline(); fillInspector();
+  e.preventDefault();
+});
+
+window.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const p = pointerInfo(e);
+
+  if (drag.mode === "cursor") { setCursor(p.ms); return; }
+
+  if (drag.mode === "loop") {
+    const v = clamp(Math.round(snapV(p.ms) / 10) * 10, Math.max(100, maxEnd()), MAX_LOOP);
+    if (v !== S.loopMs) { commitDrag(); S.loopMs = v; $("loop").value = v; markChanged(); renderTimeline(); }
+    return;
+  }
+
+  if (drag.mode === "marquee") {
+    if (Math.abs(p.x - drag.x0) + Math.abs(p.y - drag.y0) > 4) drag.moved = true;
+    if (!drag.moved) return;
+    const L = Math.min(drag.x0, p.x), R = Math.max(drag.x0, p.x), T = Math.min(drag.y0, p.y), B = Math.max(drag.y0, p.y);
+    const m = $("marq");
+    m.style.display = "block"; m.style.left = L + "px"; m.style.top = T + "px";
+    m.style.width = (R - L) + "px"; m.style.height = (B - T) + "px";
+    const px = S.pps / 1000, sel = new Set(drag.base);
+    for (const c of S.clips) {
+      const cl = c.start * px, cr = (c.start + c.len) * px;
+      const ct = RULER_H + c.lane * TRACK_H + 4, cb = ct + TRACK_H - 8;
+      if (cl < R && cr > L && ct < B && cb > T) sel.add(c.id);
+    }
+    S.sel = sel; renderTimeline(); fillInspector();
+    return;
+  }
+
+  const c = clipById(drag.id);
+  if (!c) return;
+
+  if (drag.mode === "move") {
+    const prim = drag.orig.get(drag.id);
+    const ds = snapV(p.ms - drag.grab) - prim.start;
+    const dl = clamp(p.lane, 0, 5) - prim.lane;
+    const ok = [[ds, dl], [ds, 0], [0, dl]].find(([a, b]) => canShift(drag.orig, a, b));
+    if (!ok) return;
+    if (ok[0] || ok[1]) { commitDrag(); drag.moved = true; }
+    applyShift(drag.orig, ok[0], ok[1]);
+  } else if ((drag.mode === "resizeR" || drag.mode === "resizeL") && drag.orig && drag.orig.size > 1) {
+    // several clips selected: the same change in length is applied to every one of them
+    const R = drag.mode === "resizeR", ids = drag.orig;
+    let lo = -Infinity, hi = Infinity;
+    for (const [id, o] of ids) {
+      const others = S.clips.filter(x => x.id !== id && x.lane === o.lane);
+      if (R) {
+        const nxt = others.filter(x => x.start >= o.start).reduce((m, x) => Math.min(m, x.start), S.loopMs);
+        hi = Math.min(hi, nxt - (o.start + o.len)); lo = Math.max(lo, MIN_LEN - o.len);
+      } else {
+        const prv = others.filter(x => ids.has(x.id) ? (ids.get(x.id).start + ids.get(x.id).len <= o.start) : (x.start + x.len <= o.start))
+                          .reduce((m, x) => Math.max(m, ids.has(x.id) ? ids.get(x.id).start + ids.get(x.id).len : x.start + x.len), 0);
+        lo = Math.max(lo, prv - o.start); hi = Math.min(hi, o.len - MIN_LEN);
+      }
+    }
+    const prim = ids.get(drag.id);
+    const want = R ? snapV(p.ms) - (prim.start + prim.len) : snapV(p.ms) - prim.start;
+    const d = clamp(want, lo, Math.max(lo, hi));
+    const cur = R ? c.len - prim.len : c.start - prim.start;
+    if (d !== cur) {
+      commitDrag();
+      for (const [id, o] of ids) {
+        const x = clipById(id);
+        if (R) x.len = o.len + d; else { x.start = o.start + d; x.len = o.len - d; }
+      }
+    }
+  } else if (drag.mode === "resizeR") {
+    const next = S.clips.filter(o => o.id !== c.id && o.lane === c.lane && o.start >= c.start)
+                        .reduce((m, o) => Math.min(m, o.start), S.loopMs);
+    let end = Math.max(snapV(p.ms), c.start + (drag.fresh ? S.snap : MIN_LEN));
+    end = clamp(end, c.start + MIN_LEN, next);
+    if (end - c.start !== c.len) commitDrag();
+    c.len = end - c.start;
+  } else if (drag.mode === "resizeL") {
+    const end = drag.start0 + drag.len0;
+    const prev = S.clips.filter(o => o.id !== c.id && o.lane === c.lane && o.start + o.len <= drag.start0)
+                        .reduce((m, o) => Math.max(m, o.start + o.len), 0);
+    const ns = clamp(snapV(p.ms), prev, end - MIN_LEN);
+    if (ns !== c.start) commitDrag();
+    c.start = ns; c.len = end - ns;
+  }
+  markChanged();
+  renderTimeline(); fillInspector();
+});
+
+window.addEventListener("pointerup", () => {
+  if (!drag) return;
+  if (drag.mode === "marquee") {
+    $("marq").style.display = "none";
+    if (!drag.moved) setCursor(drag.ms0);        // plain click on empty space: move the cursor
+  } else if (drag.mode === "move" && !drag.moved && S.sel.size > 1) {
+    S.sel = new Set([drag.id]); renderTimeline();   // click (no drag) on a clip inside a group
+  }
+  drag = null; fillInspector();
+});
+
+// ---- read-only base profiles, free slots, copies ----
+function roBlock() {
+  if (!S.readOnly) return false;
+  say("Base profiles are read-only. Make a copy to edit.", "bad");
+  return true;
+}
+function freeUserSlot() {
+  const used = new Set(dev.slots.map(x => x.slot));
+  for (let i = BASE_SLOTS; i < MAX_SLOTS; i++) if (!used.has(i)) return i;
+  return null;
+}
+function copyName(name) {
+  const suffix = " copy";
+  return (name.length + suffix.length > 16 ? name.slice(0, 16 - suffix.length) : name) + suffix;
+}
+function applyReadOnly() {
+  const ro = S.readOnly;
+  $("roBar").hidden = !ro;
+  $("name").disabled = ro; $("loop").disabled = ro; $("slot").disabled = ro;
+  refreshButtons(); fillInspector();
+}
+function makeCopy() {
+  if (!S.readOnly) return;
+  S.readOnly = false; S.loadedSlot = null;
+  S.name = copyName(S.name);
+  const free = freeUserSlot();
+  S.slot = free === null ? BASE_SLOTS : free;
+  S.dirty = true; $("dirty").hidden = false;
+  syncToolbar(); applyReadOnly(); renderSlots();
+  say("Created a copy.");
+}
+$("btnCopy").addEventListener("click", makeCopy);
+
+function createClipAt(type, lane, ms) {
+  if (roBlock()) return;
+  if (lane < 0 || lane > 5) return;
+  if (S.clips.length >= MAX_CLIPS) { say("A profile can hold " + MAX_CLIPS + " clips at most.", "bad"); return; }
+  const g = S.snap || 1;
+  const start = clamp(Math.floor(ms / g) * g, 0, S.loopMs - MIN_LEN);
+  if (overlaps(0, lane, start, MIN_LEN)) { say("That spot is taken.", "bad"); return; }
+  const next = S.clips.filter(o => o.lane === lane && o.start > start).reduce((m, o) => Math.min(m, o.start), S.loopMs);
+  const len = Math.min(250, next - start, S.loopMs - start);
+  pushUndo();
+  const c = mkClip(type, lane, start, len);
+  S.clips.push(c); S.sel = new Set([c.id]);
+  markChanged(); renderTimeline(); fillInspector();
+}
+function convertSel(type) {
+  if (roBlock() || !S.sel.size) return;
+  pushUndo();
+  selClips().forEach(c => retype(c, type));
+  markChanged(); renderTimeline(); fillInspector();
+}
+function setLoopTo(ms) {
+  if (roBlock()) return;
+  const v = clamp(Math.round(snapV(ms) / 10) * 10, Math.max(100, maxEnd()), MAX_LOOP);
+  if (v === S.loopMs) return;
+  pushUndo(); S.loopMs = v; $("loop").value = v; markChanged(); renderTimeline();
+}
+
+// ---- right-click menus ----
+const ctx = $("ctx");
+function hideMenu() { ctx.hidden = true; ctx.innerHTML = ""; }
+function showMenu(e, items) {
+  ctx._items = items;
+  ctx.innerHTML = items.map((it, i) => it === "-" ? '<div class="sep"></div>'
+    : `<button role="menuitem" data-i="${i}"${it.off ? " disabled" : ""}>${esc(it.label)}</button>`).join("");
+  ctx.hidden = false;
+  const w = ctx.offsetWidth, h = ctx.offsetHeight;
+  ctx.style.left = Math.max(4, Math.min(e.clientX, window.innerWidth - w - 4)) + "px";
+  ctx.style.top = Math.max(4, Math.min(e.clientY, window.innerHeight - h - 4)) + "px";
+}
+ctx.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || b.disabled) return;
+  const it = ctx._items[+b.dataset.i];
+  hideMenu(); it.fn();
+});
+ctx.addEventListener("contextmenu", e => e.preventDefault());
+document.addEventListener("pointerdown", e => { if (!ctx.hidden && !ctx.contains(e.target)) hideMenu(); }, true);
+window.addEventListener("blur", hideMenu);
+window.addEventListener("resize", hideMenu);
+document.addEventListener("scroll", hideMenu, true);
+
+$("canvas").addEventListener("contextmenu", e => {
+  e.preventDefault();
+  const p = pointerInfo(e), ro = S.readOnly, lane = p.lane;
+  if (p.y < RULER_H) {
+    showMenu(e, [
+      { label: "Place cursor here", fn: () => setCursor(p.ms) },
+      { label: "Set loop end here", off: ro, fn: () => setLoopTo(p.ms) },
+    ]);
+    return;
+  }
+  const el = e.target.closest(".clip");
+  const paste = { label: "Paste on LED " + (lane + 1) + " here", off: ro || !clipboard.length, fn: () => { setCursor(p.ms); pasteGroup(clipboard, S.cursor, lane); } };
+  if (el) {
+    const id = +el.dataset.id;
+    if (!S.sel.has(id)) { S.sel = new Set([id]); renderTimeline(); fillInspector(); }
+    const n = S.sel.size;
+    showMenu(e, [
+      { label: n > 1 ? "Cut " + n + " clips" : "Cut", off: ro, fn: cutSel },
+      { label: n > 1 ? "Copy " + n + " clips" : "Copy", fn: copySel },
+      paste,
+      { label: "Duplicate", off: ro, fn: dupSel },
+      "-",
+      { label: "Split here", off: ro, fn: () => { setCursor(p.ms); splitAtCursor(); } },
+      { label: "Make solid", off: ro, fn: () => convertSel("S") },
+      { label: "Make strobe", off: ro, fn: () => convertSel("T") },
+      { label: "Make random", off: ro, fn: () => convertSel("R") },
+      { label: "Make fade", off: ro, fn: () => convertSel("B") },
+      "-",
+      { label: n > 1 ? "Delete " + n + " clips" : "Delete", off: ro, fn: deleteSel },
+    ]);
+    return;
+  }
+  showMenu(e, [
+    { label: "New solid clip here", off: ro, fn: () => createClipAt("S", lane, p.ms) },
+    { label: "New strobe clip here", off: ro, fn: () => createClipAt("T", lane, p.ms) },
+    { label: "New random clip here", off: ro, fn: () => createClipAt("R", lane, p.ms) },
+    { label: "New fade clip here", off: ro, fn: () => createClipAt("B", lane, p.ms) },
+    "-",
+    paste,
+    { label: "Select all", off: !S.clips.length, fn: selectAll },
+    { label: "Place cursor here", fn: () => setCursor(p.ms) },
+    "-",
+    { label: "Undo", off: !undoStack.length, fn: undo },
+    { label: "Redo", off: !redoStack.length, fn: redo },
+  ]);
+});
+
+// ---- light labels: click to choose where Ctrl+V pastes; right-click for light actions ----
+function setPasteLane(l) { S.pasteLane = S.pasteLane === l ? null : l; renderLabels(); }
+$("labs").addEventListener("click", e => {
+  const d = e.target.closest(".lab"); if (!d) return;
+  setPasteLane(+d.dataset.lane);
+});
+$("labs").addEventListener("contextmenu", e => {
+  const d = e.target.closest(".lab"); if (!d) return;
+  e.preventDefault();
+  const l = +d.dataset.lane, ro = S.readOnly;
+  showMenu(e, [
+    { label: "Paste on LED " + (l + 1) + " at the cursor", off: ro || !clipboard.length, fn: () => pasteGroup(clipboard, S.cursor, l) },
+    { label: S.pasteLane === l ? "Stop pasting to LED " + (l + 1) : "Always paste to LED " + (l + 1), fn: () => setPasteLane(l) },
+    "-",
+    { label: "Select all clips on LED " + (l + 1), off: !S.clips.some(c => c.lane === l), fn: () => { S.sel = new Set(S.clips.filter(c => c.lane === l).map(c => c.id)); renderTimeline(); fillInspector(); } },
+  ]);
+});
+
+// ---- editing commands ----
+function deleteSel() {
+  if (!S.sel.size || roBlock()) return;
+  pushUndo();
+  S.clips = S.clips.filter(c => !S.sel.has(c.id));
+  S.sel = new Set(); markChanged(); renderTimeline(); fillInspector();
+}
+function copySel() {
+  if (!S.sel.size) return;
+  clipboard = selClips().map(c => Object.assign({}, c));
+  updateEditButtons();
+  say("Copied " + clipboard.length + (clipboard.length === 1 ? " clip." : " clips."));
+}
+function cutSel() { if (S.sel.size && !roBlock()) { copySel(); deleteSel(); } }
+function selectAll() { S.sel = new Set(S.clips.map(c => c.id)); renderTimeline(); fillInspector(); }
+
+// Paste a group of clips so its first clip starts at `at`, or at the first free spot after it.
+function pasteGroup(group, at, lane) {
+  if (!group.length || roBlock()) return false;
+  if (S.clips.length + group.length > MAX_CLIPS) { say("Not enough room: a profile holds " + MAX_CLIPS + " clips at most.", "bad"); return false; }
+  const minS = Math.min(...group.map(c => c.start));
+  const span = Math.max(...group.map(c => c.start + c.len)) - minS;
+  if (span > S.loopMs) { say("That selection is longer than the loop.", "bad"); return false; }
+  const minL = Math.min(...group.map(c => c.lane)), maxL = Math.max(...group.map(c => c.lane));
+  const shift = lane == null ? 0 : clamp(lane - minL, -minL, 5 - maxL);
+  const step = Math.max(S.snap, MIN_LEN);
+  for (let base = at; base + span <= S.loopMs; base += step) {
+    const placed = group.map(c => ({ lane: c.lane + shift, start: base + c.start - minS, len: c.len }));
+    if (placed.every(q => !overlaps(0, q.lane, q.start, q.len))) {
+      pushUndo();
+      const ids = [];
+      group.forEach((c, i) => {
+        const n = Object.assign({}, c, { id: uid++, lane: placed[i].lane, start: placed[i].start });
+        S.clips.push(n); ids.push(n.id);
+      });
+      S.sel = new Set(ids);
+      markChanged(); setCursor(base + span <= S.loopMs ? base + span : base);
+      renderTimeline(); fillInspector();
+      return true;
+    }
+  }
+  say("No free space at the cursor.", "bad");
+  return false;
+}
+function pasteClips() { if (clipboard.length) pasteGroup(clipboard, S.cursor, S.pasteLane); }
+function dupSel() {
+  if (!S.sel.size) return;
+  const group = selClips().map(c => Object.assign({}, c));
+  pasteGroup(group, Math.max(...group.map(c => c.start + c.len)));
+}
+function splitAtCursor() {
+  if (roBlock()) return;
+  const cur = S.cursor;
+  const targets = (S.sel.size ? selClips() : S.clips)
+    .filter(c => cur - c.start >= MIN_LEN && c.start + c.len - cur >= MIN_LEN);
+  if (!targets.length) { say("The cursor isn't inside a clip.", "bad"); return; }
+  if (S.clips.length + targets.length > MAX_CLIPS) { say("Not enough room: a profile holds " + MAX_CLIPS + " clips at most.", "bad"); return; }
+  pushUndo();
+  for (const c of targets) {
+    const end = c.start + c.len;
+    const mid = c.type === "B" ? Math.round(c.level + (c.level2 - c.level) * (cur - c.start) / c.len) : 0;
+    c.len = cur - c.start;
+    const n = Object.assign({}, c, { id: uid++, start: cur, len: end - cur });
+    if (c.type === "B") { n.level = mid; c.level2 = mid; }     // the fade carries on smoothly across the cut
+    if (c.type === "R") n.seed = rndSeed();          // second half gets its own random pattern
+    S.clips.push(n);
+  }
+  markChanged(); renderTimeline(); fillInspector();
+  say("Split " + targets.length + (targets.length === 1 ? " clip." : " clips."));
+}
+function nudge(ds, dl) {
+  if (!S.sel.size || roBlock()) return;
+  const orig = new Map(selClips().map(c => [c.id, { start: c.start, lane: c.lane }]));
+  if (!canShift(orig, ds, dl)) return;
+  pushUndo("nudge");
+  applyShift(orig, ds, dl);
+  markChanged(); renderTimeline(); fillInspector();
+}
+
+$("eUndo").addEventListener("click", undo);
+$("eRedo").addEventListener("click", redo);
+$("eCut").addEventListener("click", cutSel);
+$("eCopy").addEventListener("click", copySel);
+$("ePaste").addEventListener("click", pasteClips);
+$("eSplit").addEventListener("click", splitAtCursor);
+$("eDel").addEventListener("click", deleteSel);
+
+document.addEventListener("keydown", e => {
+  if (!ctx.hidden && e.key === "Escape") { hideMenu(); e.preventDefault(); return; }
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "select" || tag === "textarea") return;
+  if (document.querySelector("dialog[open]")) return;
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  const step = (S.snap || 1) * (e.shiftKey ? 10 : 1);
+  if (mod && k === "z") (e.shiftKey ? redo : undo)();
+  else if (mod && k === "y") redo();
+  else if (mod && k === "c") copySel();
+  else if (mod && k === "x") cutSel();
+  else if (mod && k === "v") pasteClips();
+  else if (mod && k === "a") selectAll();
+  else if (mod && k === "d") dupSel();
+  else if (mod) return;
+  else if (k === "delete" || k === "backspace") deleteSel();
+  else if (k === "escape") { S.sel = new Set(); renderTimeline(); fillInspector(); }
+  else if (k === "s") splitAtCursor();
+  else if (k === "v") setMode("select");
+  else if (k === "d") setMode("draw");
+  else if (k === "arrowleft") nudge(-step, 0);
+  else if (k === "arrowright") nudge(step, 0);
+  else if (k === "arrowup") nudge(0, -1);
+  else if (k === "arrowdown") nudge(0, 1);
+  else if (k === " ") toggleSim();
+  else return;
+  e.preventDefault();
+});
+
+// ============================================================================
+// Inspector (settings of the selected clip)
+// ============================================================================
+$("iLane").innerHTML = PINS.map((p, i) => `<option value="${i}">LED ${i + 1}</option>`).join("");
+
+const one = () => S.sel.size === 1 ? clipById([...S.sel][0]) : null;
+
+function fillInspector() {
+  updateEditButtons();
+  const cs = selClips(), n = cs.length, c = n === 1 ? cs[0] : null;
+  $("inspNone").hidden = n > 0;
+  $("inspNone").textContent = "No clip selected";
+  $("inspTitle").textContent = n > 1 ? "Selected clips (" + n + ")" : "Selected clip";
+  $("inspBody").hidden = n === 0;
+  $("inspBody").disabled = S.readOnly;
+  if (!n) return;
+  const multi = n > 1;
+  // value shared by every selected clip, or undefined when they differ
+  const com = f => { const v = f(cs[0]); return cs.every(x => f(x) === v) ? v : undefined; };
+  const setNum = (id, v, sliderId) => {
+    $(id).value = v === undefined ? "" : v; $(id).placeholder = v === undefined ? "Mixed" : "";
+    if (sliderId) { $(sliderId).value = v === undefined ? f0(sliderId) : v; $(sliderId).style.opacity = v === undefined ? ".45" : ""; }
+  };
+  const f0 = sliderId => ({ iLevel: cs[0].level, iLevel2: cs[0].level2, iHzS: cs[0].hz }[sliderId]);
+  const type = com(x => x.type);                       // undefined = mixed kinds
+  const anyB = cs.some(x => x.type === "B"), allB = type === "B";
+
+  $("lLane").hidden = $("lStart").hidden = multi;
+  $("iType").value = type === undefined ? "" : type;
+  if (c) { $("iLane").value = c.lane; $("iStart").value = c.start; }
+  setNum("iLen", com(x => x.len));
+
+  // brightness is shared by every kind except a mix that includes fade clips
+  $("lBright").hidden = multi && anyB && !allB;
+  $("lBright").firstChild.textContent = allB ? "From brightness " : "Brightness ";
+  setNum("iLevelN", com(x => x.level), "iLevel");
+  $("lTo").hidden = !allB;
+  setNum("iLevel2N", com(x => x.level2), "iLevel2");
+
+  $("lFreq").hidden = $("lDuty").hidden = type !== "T";
+  setNum("iHz", com(x => x.hz), "iHzS"); setNum("iDuty", com(x => x.duty));
+  $("gRand").hidden = type !== "R";
+  setNum("iOnMin", com(x => x.onMin)); setNum("iOnMax", com(x => x.onMax));
+  setNum("iOffMin", com(x => x.offMin)); setNum("iOffMax", com(x => x.offMax));
+  $("lSeed").hidden = multi;
+  if (c) $("iSeed").value = c.seed;
+
+  let note = "";
+  if (c && c.type === "T") {
+    const period = 1000 / c.hz;
+    note = `Period ${period.toFixed(0)} ms, ${(c.len / period).toFixed(1)} flashes in this clip`;
+  } else if (c && c.type === "B") {
+    note = `Fades from ${c.level} to ${c.level2} over ${c.len} ms`;
+  }
+  $("iNote").textContent = note;
+  $("iWarn").hidden = !cs.some(x => x.type === "T" && x.hz >= 3);
+}
+
+function geom(c, lane, start, len) {
+  start = Math.round(start); len = Math.round(len);
+  if (len < MIN_LEN || start < 0 || start + len > S.loopMs || overlaps(c.id, lane, start, len)) {
+    say("That doesn't fit: clips can't overlap, and must stay inside the loop.", "bad");
+    return false;
+  }
+  c.lane = lane; c.start = start; c.len = len;
+  return true;
+}
+// multi = the field also edits several selected clips at once (applies to each of them)
+function bind(id, fn, multi) {
+  $(id).addEventListener("change", () => {
+    const cs = selClips();
+    if (!cs.length || (cs.length > 1 && !multi) || S.readOnly) return;
+    if ($(id).value === "" && $(id).type === "number") return;          // left on "Mixed"
+    const before = snapshot();
+    cs.forEach(c => fn(c, $(id)));
+    if (snapshot() !== before) { pushUndo("insp" + id + cs.map(c => c.id).join("."), before); markChanged(); }
+    renderTimeline(); fillInspector();
+  });
+}
+function retype(c, type) {
+  c.type = type;
+  if (c.level2 === undefined) c.level2 = 255;
+  if (type === "B" && c.level === c.level2) { c.level = 0; c.level2 = 255; }
+}
+bind("iLane",  (c, el) => geom(c, +el.value, c.start, c.len));
+bind("iStart", (c, el) => geom(c, c.lane, +el.value, c.len));
+// Give every selected clip the same length. All or nothing: if any one would collide or run past the loop, nothing changes.
+function setLengths(cs, len) {
+  len = Math.round(len);
+  const ids = new Set(cs.map(c => c.id));
+  const fits = len >= MIN_LEN && cs.every(c => c.start + len <= S.loopMs &&
+    !S.clips.some(o => !ids.has(o.id) && o.lane === c.lane && c.start < o.start + o.len && o.start < c.start + len)) &&
+    cs.every(c => !cs.some(o => o !== c && o.lane === c.lane && c.start < o.start + len && o.start < c.start + len));
+  if (!fits) { say("That doesn't fit: clips can't overlap, and must stay inside the loop.", "bad"); return false; }
+  cs.forEach(c => { c.len = len; });
+  return true;
+}
+$("iLen").addEventListener("change", () => {
+  const cs = selClips();
+  if (!cs.length || S.readOnly || $("iLen").value === "") return;
+  const before = snapshot();
+  if (cs.length === 1) geom(cs[0], cs[0].lane, cs[0].start, +$("iLen").value);
+  else setLengths(cs, +$("iLen").value);
+  if (snapshot() !== before) { pushUndo("inspiLen" + cs.map(c => c.id).join("."), before); markChanged(); }
+  renderTimeline(); fillInspector();
+});
+bind("iType",  (c, el) => { if (el.value) retype(c, el.value); }, true);
+bind("iLevel", (c, el) => { c.level = clamp(+el.value | 0, 0, 255); }, true);
+bind("iLevelN",(c, el) => { c.level = clamp(+el.value | 0, 0, 255); }, true);
+bind("iLevel2N",(c, el) => { c.level2 = clamp(+el.value | 0, 0, 255); }, true);
+$("iLevel2").addEventListener("input", e => {
+  const cs = selClips(); if (!cs.length || S.readOnly) return;
+  const before = snapshot();
+  cs.forEach(c => { c.level2 = +e.target.value; });
+  $("iLevel2N").value = e.target.value; $("iLevel2N").placeholder = ""; e.target.style.opacity = "";
+  pushUndo("lvl2" + cs.map(c => c.id).join("."), before); markChanged(); renderTimeline();
+});
+$("iLevel").addEventListener("input", e => {          // live feedback while sliding
+  const cs = selClips(); if (!cs.length || S.readOnly) return;
+  const before = snapshot();
+  cs.forEach(c => { c.level = +e.target.value; });
+  $("iLevelN").value = e.target.value; $("iLevelN").placeholder = ""; e.target.style.opacity = "";
+  pushUndo("lvl" + cs.map(c => c.id).join("."), before); markChanged(); renderTimeline();
+});
+$("iHzS").addEventListener("input", e => {
+  const cs = selClips().filter(c => c.type === "T"); if (!cs.length || S.readOnly) return;
+  const before = snapshot();
+  const hz = clamp(Math.round(+e.target.value * 10) / 10, 0.1, MAX_STROBE_HZ);
+  cs.forEach(c => { c.hz = hz; });
+  $("iHz").value = hz; $("iHz").placeholder = ""; e.target.style.opacity = "";
+  pushUndo("hz" + cs.map(c => c.id).join("."), before); markChanged(); renderTimeline();
+  $("iWarn").hidden = hz < 3;
+});
+bind("iHz",    (c, el) => { c.hz = clamp(Math.round(+el.value * 100) / 100 || 5, 0.1, MAX_STROBE_HZ); }, true);
+bind("iDuty",  (c, el) => { c.duty = clamp(Math.round(+el.value) || 50, 1, 99); }, true);
+bind("iOnMin", (c, el) => { c.onMin = clamp(+el.value | 0, 10, 60000); c.onMax = Math.max(c.onMax, c.onMin); }, true);
+bind("iOnMax", (c, el) => { c.onMax = clamp(+el.value | 0, 10, 60000); c.onMin = Math.min(c.onMin, c.onMax); }, true);
+bind("iOffMin",(c, el) => { c.offMin = clamp(+el.value | 0, 10, 60000); c.offMax = Math.max(c.offMax, c.offMin); }, true);
+bind("iOffMax",(c, el) => { c.offMax = clamp(+el.value | 0, 10, 60000); c.offMin = Math.min(c.offMin, c.offMax); }, true);
+bind("iSeed",  (c, el) => { c.seed = Math.max(0, +el.value | 0); });
+$("btnSeed").addEventListener("click", () => {
+  const c = one(); if (!c) return;
+  pushUndo(); c.seed = rndSeed(); markChanged(); fillInspector();
+});
+$("btnDel").addEventListener("click", deleteSel);
+$("btnDup").addEventListener("click", dupSel);
+
+// ============================================================================
+// Toolbar
+// ============================================================================
+$("slot").innerHTML = Array.from({ length: MAX_SLOTS - BASE_SLOTS }, (_, i) => `<option value="${i + BASE_SLOTS}">Slot ${i + BASE_SLOTS}</option>`).join("");
+$("name").addEventListener("input", e => { S.name = e.target.value; markChanged(); });
+$("slot").addEventListener("change", e => { S.slot = +e.target.value; renderSlots(); });
+$("snap").addEventListener("change", e => { S.snap = +e.target.value; renderTimeline(); });
+$("zoom").addEventListener("input", e => { zoomTo(sliderToPps(+e.target.value)); });
+// zoom while keeping the time under `anchorX` (pixels inside the scroll area) fixed
+function zoomTo(pps, anchorX) {
+  const sc = $("scroll");
+  if (anchorX === undefined) anchorX = sc.clientWidth / 2;
+  const t = (sc.scrollLeft + anchorX) / (S.pps / 1000);
+  S.pps = clamp(pps, PPS_MIN, PPS_MAX);
+  $("zoom").value = ppsToSlider(S.pps);
+  renderTimeline();
+  sc.scrollLeft = Math.max(0, t * S.pps / 1000 - anchorX);
+}
+$("scroll").addEventListener("wheel", e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  const r = $("scroll").getBoundingClientRect();
+  zoomTo(S.pps * Math.exp(-e.deltaY * 0.01), e.clientX - r.left);
+}, { passive: false });
+$("loop").addEventListener("change", e => {
+  const before = snapshot();
+  const min = Math.max(100, maxEnd());
+  let v = Math.round(+e.target.value / 10) * 10;
+  if (!(v >= min)) { say("Loop can't be shorter than the last clip (" + min + " ms).", "bad"); v = min; }
+  S.loopMs = clamp(v, min, MAX_LOOP); e.target.value = S.loopMs;
+  if (snapshot() !== before) { pushUndo(null, before); markChanged(); }
+  renderTimeline();
+});
+function fit() {
+  S.pps = clamp(($("scroll").clientWidth - PAD_R - 20) / (S.loopMs / 1000), PPS_MIN, PPS_MAX);
+  $("zoom").value = ppsToSlider(S.pps); renderTimeline();
+  $("scroll").scrollLeft = 0;
+}
+$("btnFit").addEventListener("click", fit);
+$("tool").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  S.tool = b.dataset.t;
+  [...$("tool").children].forEach(x => x.classList.toggle("on", x === b));
+});
+
+function syncToolbar() {
+  $("name").value = S.name; $("slot").value = S.slot; $("loop").value = S.loopMs;
+  $("snap").value = S.snap; $("zoom").value = ppsToSlider(S.pps);
+}
+
+function setProfile(p, slot, loaded, locked) {
+  stopSim();
+  S.readOnly = !!locked;
+  S.name = p.name; S.loopMs = p.loopMs; S.clips = p.clips.map(c => Object.assign(mkClip(c.type, c.lane, c.start, c.len), c, { id: uid++ }));
+  let limited = false;
+  for (const c of S.clips) if (c.type === "T" && c.hz > MAX_STROBE_HZ) { c.hz = MAX_STROBE_HZ; limited = true; }
+  if (limited) say("Strobe frequency limited to " + MAX_STROBE_HZ + " Hz.", "bad");
+  S.sel = new Set(); S.cursor = 0; undoStack.length = 0; redoStack.length = 0;
+  S.dirty = false; S.loadedSlot = loaded ? slot : null;
+  if (slot !== null && slot !== undefined) S.slot = slot >= BASE_SLOTS ? slot : (freeUserSlot() ?? BASE_SLOTS);
+  $("dirty").hidden = true; simDirty = true;
+  syncToolbar(); fit(); fillInspector(); renderSlots(); applyReadOnly();
+}
+function confirmDiscard() {
+  return !S.dirty || confirm("You have unsaved changes. Discard them?");
+}
+
+$("btnNew").addEventListener("click", () => {
+  if (!confirmDiscard()) return;
+  const free = freeUserSlot();
+  if (dev.connected && free === null) { say("The board is full. Delete a profile first.", "bad"); return; }
+  setProfile({ name: "New profile", loopMs: 2000, clips: [] }, free === null ? BASE_SLOTS : free, false);
+  say("New profile.");
+});
+
+// ============================================================================
+// Text format (identical to what the board stores and accepts)
+// ============================================================================
+const toLines = slot => profileLines(S, slot);
+function profileLines(P, slot) {
+  const name = (P.name || "").replace(/[\r\n]+/g, " ").trim().slice(0, 16) || "Unnamed";
+  const L = [`BEGIN ${slot} ${P.loopMs} ${name}`];
+  const sorted = [...P.clips].sort((a, b) => a.start - b.start || a.lane - b.lane);
+  for (const c of sorted) {
+    const base = `${c.lane} ${c.start} ${c.len} ${c.level}`;
+    if (c.type === "S") L.push(`S ${base}`);
+    else if (c.type === "B") L.push(`B ${base} ${c.level2}`);
+    else if (c.type === "T") L.push(`T ${base} ${c.hz.toFixed(2)} ${c.duty}`);
+    else L.push(`R ${base} ${c.onMin} ${c.onMax} ${c.offMin} ${c.offMax} ${c.seed}`);
+  }
+  L.push("END");
+  return L;
+}
+function parseLines(lines) {
+  const p = { slot: null, name: "Unnamed", loopMs: 1000, clips: [] };
+  let started = false;
+  for (const raw of lines) {
+    const line = raw.trim(); if (!line) continue;
+    const m = line.match(/^BEGIN\s+(\d+)\s+(\d+)\s*(.*)$/);
+    if (m) { p.slot = +m[1]; p.loopMs = +m[2]; p.name = m[3] || "Unnamed"; started = true; continue; }
+    if (!started) continue;
+    const f = line.split(/\s+/), t = f[0], n = f.slice(1).map(Number);
+    if (t === "S" && n.length === 4) p.clips.push({ type: "S", lane: n[0], start: n[1], len: n[2], level: n[3] });
+    else if (t === "T" && n.length === 6) p.clips.push({ type: "T", lane: n[0], start: n[1], len: n[2], level: n[3], hz: n[4], duty: n[5] });
+    else if (t === "B" && n.length === 5) p.clips.push({ type: "B", lane: n[0], start: n[1], len: n[2], level: n[3], level2: n[4] });
+    else if (t === "R" && n.length === 9) p.clips.push({ type: "R", lane: n[0], start: n[1], len: n[2], level: n[3], onMin: n[4], onMax: n[5], offMin: n[6], offMax: n[7], seed: n[8] });
+    else if (t === "END") return p;
+  }
+  return started ? p : null;
+}
+
+$("btnExport").addEventListener("click", () => {
+  const blob = new Blob([toLines(S.slot).join("\n") + "\n"], { type: "text/plain" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = (S.name || "profile").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") + ".txt";
+  a.click(); URL.revokeObjectURL(a.href);
+  say("Exported " + a.download);
+});
+$("btnImport").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  const p = parseLines((await f.text()).split(/\r?\n/));
+  if (!p) { say("That file doesn't look like a profile.", "bad"); return; }
+  if (!confirmDiscard()) return;
+  setProfile(p, S.slot, false);
+  markChanged();
+  say("Imported “" + p.name + "”.");
+});
+
+// ============================================================================
+// Simulator (same maths as the firmware, so what you see is what you get)
+// ============================================================================
+let simDirty = true, simOn = false, simT0 = 0, sim = null;
+
+function makeSim() {
+  const clips = S.clips.map(c => Object.assign({}, c));
+  const L = Array.from({ length: 6 }, () => ({ clip: -2, next: 0, on: false, rng: 0, randClip: -1 }));
+  let lastT = 0;
+  const xr = L2 => { let s = L2.rng; s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; L2.rng = s; return s; };
+  const rr = (st, lo, hi) => {
+    if (hi < lo) hi = lo;
+    const v = lo + (hi > lo ? xr(st) % (hi - lo + 1) : 0);
+    return v < 10 ? 10 : v;
+  };
+  return t => {
+    if (t < lastT) L.forEach(s => { s.clip = -2; });
+    lastT = t;
+    return L.map((st, lane) => {
+      const idx = clips.findIndex(c => c.lane === lane && t >= c.start && t < c.start + c.len);
+      if (idx !== st.clip) {
+        st.clip = idx;
+        if (idx >= 0 && clips[idx].type === "R") {
+          const c = clips[idx];
+          if (st.randClip !== idx) { st.rng = (Math.imul(c.seed >>> 0, 2654435761) | 1) >>> 0; st.randClip = idx; }
+          st.on = (xr(st) & 1) !== 0;
+          st.next = st.on ? rr(st, 10, c.onMax) : rr(st, 10, c.offMax);
+        }
+      }
+      if (idx < 0) return 0;
+      const c = clips[idx], rel = t - c.start;
+      if (c.type === "B") {
+        const v = c.level + Math.trunc((c.level2 - c.level) * rel / c.len);
+        return Math.floor(clamp(v, 0, 255) * GLOBAL_MAX / 255);
+      }
+      let on = true;
+      if (c.type === "T") {
+        const hz = clamp(c.hz, 0.1, MAX_STROBE_HZ), period = 1000 / hz;
+        on = (rel % period) < period * (c.duty / 100);
+      } else if (c.type === "R") {
+        while (rel >= st.next) {
+          st.on = !st.on;
+          st.next += st.on ? rr(st, c.onMin, c.onMax) : rr(st, c.offMin, c.offMax);
+        }
+        on = st.on;
+      }
+      return on ? Math.floor(c.level * GLOBAL_MAX / 255) : 0;
+    });
+  };
+}
+
+// physical layout from your original sketch: left column LEDs 1-3, right column 4-6
+const LED_ORDER = [0, 3, 1, 4, 2, 5];
+$("lights").innerHTML = LED_ORDER.map(i => `<div class="led"><i id="led${i}"></i><span>${i + 1}</span></div>`).join("");
+
+function drawLights(levels) {
+  for (let i = 0; i < 6; i++) {
+    const v = (levels ? levels[i] : 0) / 255;
+    const el = $("led" + i);
+    el.style.opacity = v.toFixed(3);
+  }
+}
+function simFrame() {
+  if (!simOn) return;
+  if (simDirty || !sim) { sim = makeSim(); simDirty = false; }
+  const t = (performance.now() - simT0) % S.loopMs;
+  drawLights(S.clips.length ? sim(t) : null);
+  const x = t * S.pps / 1000, ph = $("ph");
+  ph.style.left = x + "px";
+  const sc = $("scroll");
+  if (x > sc.scrollLeft + sc.clientWidth - 30 || x < sc.scrollLeft) sc.scrollLeft = Math.max(0, x - 40);
+  requestAnimationFrame(simFrame);
+}
+function startSim() {
+  simOn = true; simT0 = performance.now(); sim = null;
+  $("ph").style.display = "block"; $("btnSim").textContent = "■ Stop simulation";
+  requestAnimationFrame(simFrame);
+}
+function stopSim() {
+  simOn = false; $("ph").style.display = "none"; $("btnSim").textContent = "▶ Simulate here";
+  drawLights(null);
+}
+function toggleSim() { simOn ? stopSim() : startSim(); }
+$("btnSim").addEventListener("click", toggleSim);
+
+// ============================================================================
+// USB connection (Web Serial) and board commands
+// ============================================================================
+const dev = {
+  mode: "usb", bleDev: null, bleRx: null,
+  port: null, writer: null, reader: null, connected: false, connecting: false, busy: false,
+  buf: "", pending: null, chain: Promise.resolve(), readyResolve: null,
+  safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
+};
+const enc = new TextEncoder(), dec = new TextDecoder();
+const BLE_SVC = "6e400001-b5a3-f393-e0a9-e50e24dcca9e", BLE_RXC = "6e400002-b5a3-f393-e0a9-e50e24dcca9e", BLE_TXC = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+
+// Text arriving from the board (either connection): split into lines
+function feed(text) {
+  dev.buf += text;
+  let i;
+  while ((i = dev.buf.indexOf("\n")) >= 0) {
+    handleRx(dev.buf.slice(0, i));
+    dev.buf = dev.buf.slice(i + 1);
+  }
+}
+// Text going to the board. Bluetooth takes small pieces, so long lines are split up.
+async function writeRaw(text) {
+  const bytes = enc.encode(text);
+  if (dev.mode === "ble") {
+    for (let i = 0; i < bytes.length; i += 20) {
+      const part = bytes.slice(i, i + 20);
+      if (dev.bleRx.writeValueWithoutResponse) await dev.bleRx.writeValueWithoutResponse(part);
+      else await dev.bleRx.writeValue(part);
+    }
+  } else await dev.writer.write(bytes);
+}
+
+function handleRx(line) {
+  line = line.replace(/\r$/, "");
+  if (line.startsWith("ACTIVE")) {                       // button pressed on the board
+    const n = parseInt(line.slice(6), 10);
+    dev.active = (n >= 0 && n < MAX_SLOTS) || n === 254 || n === 255 ? n : null;
+    renderSlots();
+    return;
+  }
+  if (/^SAFE [01]/.test(line)) { dev.safe = line.charAt(5) === "1"; showSafe(); return; }   // switch flipped on the board
+  if (line.startsWith("READY") && dev.readyResolve) { dev.readyResolve(); dev.readyResolve = null; return; }
+  const p = dev.pending; if (!p) return;
+  if (line.startsWith("OK")) { p.done({ ok: true, msg: line.slice(2).trim(), lines: p.lines }); }
+  else if (line.startsWith("ERR")) { p.done({ ok: false, msg: line.slice(3).trim() || "error", lines: p.lines }); }
+  else if (/^(SLOT|BEGIN|S |T |R |B |END)/.test(line)) p.lines.push(line);
+}
+async function readLoop() {
+  const reader = dev.port.readable.getReader();
+  dev.reader = reader;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      feed(dec.decode(value, { stream: true }));
+    }
+  } catch (e) { /* port closed or unplugged */ }
+  finally { try { reader.releaseLock(); } catch (e) {} dev.reader = null; }
+  if (dev.connected) {                    // ended on its own: cable pulled
+    dev.connected = false;
+    await closePort();
+    onDisconnected();
+  }
+}
+// Release everything we hold on the port, then close it so it can be opened again.
+async function closePort() {
+  try { dev.writer && dev.writer.releaseLock(); } catch (e) {}
+  try { dev.port && await dev.port.close(); } catch (e) {}
+  dev.port = dev.writer = null;
+  if (dev.pending) dev.pending.done({ ok: false, msg: "disconnected", lines: [] });
+  dev.chain = Promise.resolve();
+}
+function send(line, timeout = 4000) {
+  const run = () => new Promise(resolve => {
+    let timer;
+    const done = r => { clearTimeout(timer); dev.pending = null; resolve(r); };
+    dev.pending = { lines: [], done };
+    timer = setTimeout(() => done({ ok: false, msg: "no answer from the board (timeout)", lines: [] }), timeout);
+    writeRaw(line + "\n").catch(err => done({ ok: false, msg: String(err), lines: [] }));
+  });
+  dev.chain = dev.chain.then(run, run);
+  return dev.chain;
+}
+
+function showError(msg) { $("errMsg").textContent = msg; $("errBar").hidden = false; say(msg, "bad"); }
+function hideError() { $("errBar").hidden = true; }
+$("errX").addEventListener("click", hideError);
+$("btnHelp").addEventListener("click", () => $("drivers").showModal());
+
+function explainOpenError(e) {
+  const n = (e && e.name) || "", m = (e && e.message) || "";
+  if (n === "NetworkError" || n === "InvalidStateError" || /failed to open|already open|busy/i.test(m)) {
+    return "Unable to connect. The device is currently in use by another application or browser window. Close it and try again.";
+  }
+  if (n === "SecurityError") return "Unable to connect. The browser has blocked access to the device.";
+  return "Unable to connect to the device." + (m ? " (" + m + ")" : "");
+}
+
+async function connect() {
+  if (!("serial" in navigator) || dev.connecting || dev.connected) return;
+  hideError(); $("btnHelp").hidden = true;
+  dev.connecting = true;
+  try {
+    let port;
+    try { port = await navigator.serial.requestPort(); }
+    catch (e) {
+      if (e && e.name === "NotFoundError") { say("No board selected."); $("btnHelp").hidden = false; }
+      else showError(explainOpenError(e));
+      return;
+    }
+    setConn("busy", "Connecting…"); say("Connecting to the device…");
+    dev.port = port;
+    try { await port.open({ baudRate: 115200 }); }
+    catch (e) { dev.port = null; showError(explainOpenError(e)); return; }
+    try { dev.writer = port.writable.getWriter(); }
+    catch (e) { showError(explainOpenError(e)); await closePort(); return; }
+    dev.connected = true; dev.buf = "";
+    readLoop();
+    setConn("busy", "Starting board…"); say("Waiting for the board to start…");
+    // opening the port usually reboots the ESP32; wait for it to say READY
+    await new Promise(res => { dev.readyResolve = res; setTimeout(res, 3000); });
+    dev.readyResolve = null;
+    if (!dev.connected) { showError("The board disconnected while starting."); return; }
+    await startSession();
+  } finally {
+    dev.connecting = false;
+    if (!dev.connected) setConn("idle");
+    refreshButtons();
+  }
+}
+// Shared by USB and Bluetooth, once the link is up
+async function startSession() {
+  setConn("busy", "Checking board…"); say("Checking the board…");
+  const r = await send("INFO");
+  if (!r.ok) {
+    showError("Unable to communicate with the device. Confirm that it is an LED driver and that no other application is using it.");
+    await disconnect(); return;
+  }
+  setConn("busy", "Reading profiles…"); say("Reading profiles…");
+  setConnUI(true);
+  await refreshSettings();
+  await refreshList();
+  say("Connected to the board.", "ok");
+}
+async function connectBle() {
+  if (dev.connecting || dev.connected) return;
+  hideError(); $("btnHelp").hidden = true;
+  if (!navigator.bluetooth) {
+    showError("Bluetooth isn't available in this browser. Use Chrome on a computer or Android, or the Bluefy browser on iPhone.");
+    return;
+  }
+  dev.connecting = true;
+  try {
+    let d;
+    try { d = await navigator.bluetooth.requestDevice({ filters: [{ services: [BLE_SVC] }] }); }
+    catch (e) {
+      if (e && e.name === "NotFoundError") say("No board selected. If it isn't listed, hold the board's button for 2 seconds and try again.");
+      else showError("Unable to connect over Bluetooth.");
+      return;
+    }
+    setConn("busy", "Connecting…"); say("Connecting to the device…");
+    try {
+      const server = await d.gatt.connect();
+      const svc = await server.getPrimaryService(BLE_SVC);
+      dev.bleRx = await svc.getCharacteristic(BLE_RXC);
+      const tx = await svc.getCharacteristic(BLE_TXC);
+      await tx.startNotifications();
+      tx.addEventListener("characteristicvaluechanged", ev => feed(dec.decode(ev.target.value, { stream: true })));
+      d.addEventListener("gattserverdisconnected", () => { if (dev.connected && dev.mode === "ble") { dev.connected = false; onDisconnected(); } });
+      dev.bleDev = d; dev.mode = "ble";
+    } catch (e) {
+      try { d.gatt.disconnect(); } catch (x) {}
+      showError("Unable to connect over Bluetooth. Confirm that the board is powered and that its Bluetooth is active (hold its button for 2 seconds to reactivate it).");
+      return;
+    }
+    dev.connected = true; dev.buf = "";
+    await startSession();
+  } finally {
+    dev.connecting = false;
+    if (!dev.connected) setConn("idle");
+    refreshButtons();
+  }
+}
+async function disconnect() {
+  if (dev.mode === "ble") {
+    const was = dev.connected;
+    dev.connected = false;
+    try { dev.bleDev && dev.bleDev.gatt.disconnect(); } catch (e) {}
+    if (dev.pending) dev.pending.done({ ok: false, msg: "disconnected", lines: [] });
+    dev.chain = Promise.resolve();
+    if (was) onDisconnected(true);
+    return;
+  }
+  const was = dev.connected;
+  dev.connected = false;
+  // the read loop holds a lock on the port; cancel it first or close() fails
+  try { dev.reader && await dev.reader.cancel(); } catch (e) {}
+  for (let i = 0; i < 50 && dev.reader; i++) await new Promise(r => setTimeout(r, 20));
+  await closePort();
+  if (was) onDisconnected(true);
+}
+function onDisconnected(quiet) {
+  dev.connected = false; dev.slots = []; dev.active = null; dev.settingsOk = false; dev.safe = false; dev.mode = "usb"; dev.bleDev = dev.bleRx = null;
+  setConnUI(false); renderSlots(); showSafe();
+  if (!quiet) say("The board was disconnected.", "bad");
+}
+function setConn(state, text) {
+  $("dot").className = "dot" + (state === "on" ? " on" : state === "busy" ? " busy" : "");
+  $("conn").textContent = text || (state === "on" ? "Connected" : "Not connected");
+  const busy = state === "busy";
+  const ble = dev.mode === "ble";
+  $("btnConn").disabled = busy || !("serial" in navigator);
+  $("btnConn").textContent = state === "on" ? "Disconnect" : busy ? "Connecting…" : "Connect USB";
+  $("btnConn").classList.toggle("primary", state === "idle");
+  $("btnConn").hidden = state === "on" && ble;                 // while connected, only the active link's button shows
+  $("btnBle").hidden = state === "on" && !ble;
+  $("btnBle").disabled = busy;
+  $("btnBle").textContent = state === "on" ? "Disconnect" : "Connect Bluetooth";
+}
+function refreshButtons() {
+  const on = dev.connected && !dev.busy && !dev.connecting;
+  $("btnPrev").disabled = $("btnOff").disabled = !on;
+  $("btnSave").disabled = !on || S.readOnly;
+  $("btnRefresh").disabled = !dev.connected;
+}
+function setConnUI(on) {
+  setConn(on ? "on" : "idle");
+  refreshButtons();
+  fillSetup();
+}
+async function refreshSettings() {
+  const r = await send("SETTINGS");
+  const g = k => (r.msg.match(new RegExp(k + "=(\\d+)")) || [])[1];
+  dev.settingsOk = r.ok;
+  dev.safe = r.ok && g("safe") === "1";
+  showSafe();
+  dev.settings = r.ok
+    ? { base: g("base") !== "0", off: g("off") !== "0", all: g("all") === "1", secs: +g("secs") || 10, loops: +g("loops") || 1, byLoops: g("mode") === "1" }
+    : { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false };
+  fillSetup();
+}
+function showSafe() {
+  const on = dev.connected && !!dev.safe;
+  $("safeBadge").hidden = !on; $("safeNote").hidden = !on;
+  $("safeOffNote").hidden = !(dev.connected && dev.settingsOk && !dev.safe);
+  $("setSafe").textContent = !dev.connected || !dev.settingsOk ? "" : on ? "On. Flashing is limited to 3 per second." : "Off (unlock switch on the board is closed). Flashing is not limited.";
+}
+function fillSetup() {
+  showSafe();
+  const on = dev.connected, st = dev.settings, ok = on && dev.settingsOk;
+  $("setBase").checked = st.base; $("setOff").checked = st.off; $("setAll").checked = st.all; $("setSecs").value = st.secs; $("setLoops").value = st.loops;
+  $("setModeTime").checked = !st.byLoops; $("setModeLoops").checked = st.byLoops;
+  $("setBase").disabled = $("setOff").disabled = $("setAll").disabled = !ok;
+  $("setModeTime").disabled = $("setModeLoops").disabled = !ok || !st.all;
+  $("setSecs").disabled = !ok || !st.all || st.byLoops;
+  $("setLoops").disabled = !ok || !st.all || !st.byLoops;
+  const empty = ok && !st.off && !dev.slots.some(x => x.en);
+  const msg = !on ? "Not connected"
+    : !dev.settingsOk ? "This board's software is out of date. Update it to use Setup."
+    : empty ? "Nothing is in the button cycle, so the button won't change profiles." : "";
+  const n = $("setNote");
+  n.textContent = msg; n.hidden = !msg;
+  n.className = on && msg ? "warn" : "hint";
+}
+async function pushSetting(key, val) {
+  await guarded(async () => {
+    const r = await send("SET " + key + " " + val);
+    if (!r.ok) say("Couldn't change setup: " + r.msg, "bad");
+    await refreshSettings();
+    await refreshList();
+  });
+  fillSetup();
+}
+$("setBase").addEventListener("change", e => pushSetting("base", e.target.checked ? 1 : 0));
+$("setOff").addEventListener("change", e => pushSetting("off", e.target.checked ? 1 : 0));
+$("setAll").addEventListener("change", e => pushSetting("all", e.target.checked ? 1 : 0));
+$("setModeTime").addEventListener("change", () => pushSetting("mode", 0));
+$("setModeLoops").addEventListener("change", () => pushSetting("mode", 1));
+$("setLoops").addEventListener("change", e => pushSetting("loops", clamp(Math.round(+e.target.value) || 1, 1, 99)));
+$("setSecs").addEventListener("change", e => pushSetting("secs", clamp(Math.round(+e.target.value) || 10, 3, 600)));
+$("btnSetup").addEventListener("click", () => { fillSetup(); $("setup").showModal(); });
+$("btnKeys").addEventListener("click", () => $("keys").showModal());
+$("btnConn").addEventListener("click", () => dev.connected ? disconnect() : connect());
+$("btnBle").addEventListener("click", () => dev.connected ? disconnect() : connectBle());
+if (!("serial" in navigator)) $("btnConn").disabled = true;
+if (!("serial" in navigator) && !navigator.bluetooth) $("noSerial").hidden = false;
+navigator.serial && navigator.serial.addEventListener("disconnect", () => { if (dev.connected) onDisconnected(); });
+
+async function refreshList() {
+  const r = await send("LIST");
+  if (!r.ok) { say("Couldn't read the profile list: " + r.msg, "bad"); return; }
+  dev.slots = r.lines.filter(l => l.startsWith("SLOT")).map(l => {
+    const m = l.match(/^SLOT\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d)\s+(\d)\s*(.*)$/);
+    return { slot: +m[1], loopMs: +m[2], clips: +m[3], en: m[4] === "1", locked: m[5] === "1", name: m[6] };
+  });
+  const a = r.msg.match(/active=(\d+)/);
+  dev.active = a ? +a[1] : null;
+  renderSlots();
+}
+
+const LOCK_SVG = '<svg class="lock" viewBox="0 0 16 16" aria-label="Read-only"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+function renderSlots() {
+  const box = $("slots");
+  if (!dev.connected) { box.innerHTML = ""; return; }
+  const row = s => `<div class="slot${S.loadedSlot === s.slot ? " cur" : ""}${s.en ? "" : " off"}" data-slot="${s.slot}" data-act="load">` +
+    `<span class="n">${s.slot}</span><span class="nm">${esc(s.name)}</span>${s.locked ? LOCK_SVG : ""}` +
+    `<span class="act${dev.active === s.slot ? " on" : ""}"></span>` +
+    `<input type="checkbox" class="en"${s.en ? " checked" : ""} title="Include in the button cycle">` +
+    `<button data-act="play" title="Play on the lights">▶</button>` +
+    `<button data-act="dup" title="Duplicate profile">⧉</button>` +
+    `<button data-act="del" title="Delete from the board"${s.locked ? " disabled" : ""}>✕</button></div>`;
+  const base = dev.slots.filter(s => s.locked), mine = dev.slots.filter(s => !s.locked);
+  const special = (id, label, title) => `<div class="slot" data-slot="${id}" data-act="play"${title ? ` title="${title}"` : ""}>` +
+    `<span class="n"></span><span class="nm">${label}</span><span class="act${dev.active === id ? " on" : ""}"></span></div>`;
+  let h = base.length ? '<div class="grp">Base profiles</div>' + base.map(row).join("") : "";
+  if (mine.length) h += '<div class="grp">My profiles</div>' + mine.map(row).join("");
+  let tail = "";
+  if (dev.settings.all) tail += special(254, "Play all", "Plays every profile in the button cycle, one after another");
+  if (dev.settings.off) tail += special(255, "Off");
+  if (tail) h += '<div class="grp">&nbsp;</div>' + tail;
+  box.innerHTML = h;
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function playSlot(slot) {
+  const r = await send("PLAY " + slot);
+  if (r.ok) { dev.active = slot; renderSlots(); say(slot === 255 ? "Lights off." : slot === 254 ? "Playing all profiles." : "Playing “" + ((dev.slots.find(x => x.slot === slot) || {}).name || "profile") + "”.", "ok"); }
+  else say("Couldn't play: " + r.msg, "bad");
+}
+async function deleteSlot(slot) {
+  const s = dev.slots.find(x => x.slot === slot);
+  if (!s || s.locked) return;
+  if (!confirm("Delete “" + s.name + "” from the board?")) return;
+  const r = await send("DELETE " + slot);
+  if (r.ok) { if (S.loadedSlot === slot) S.loadedSlot = null; await refreshList(); say("Deleted “" + s.name + "”.", "ok"); }
+  else say("Couldn't delete: " + r.msg, "bad");
+}
+async function loadFromBoard(slot) {
+  if (!confirmDiscard()) return;
+  const s = dev.slots.find(x => x.slot === slot);
+  const r = await send("READ " + slot);
+  const p = r.ok && parseLines(r.lines);
+  if (!p) { say("Couldn't open that profile: " + r.msg, "bad"); return; }
+  setProfile(p, slot, true, !!(s && s.locked));
+  say("Loaded “" + p.name + "”.");
+}
+async function setCycle(slot, on) {
+  const r = await send("ENABLE " + slot + " " + (on ? 1 : 0));
+  if (r.ok) { const s = dev.slots.find(x => x.slot === slot); if (s) s.en = on; }
+  else say("Couldn't change the cycle setting: " + r.msg, "bad");
+  renderSlots();
+}
+async function duplicateSlot(slot) {
+  const free = freeUserSlot();
+  if (free === null) { say("The board is full. Delete a profile first.", "bad"); return; }
+  const r = await send("READ " + slot);
+  const p = r.ok && parseLines(r.lines);
+  if (!p) throw new Error("couldn't read slot " + slot);
+  p.name = copyName(p.name);
+  await uploadLines(profileLines(p, free));
+  await refreshList();
+  say("Duplicated as “" + p.name + "”.", "ok");
+}
+
+$("slots").addEventListener("click", e => {
+  const rowEl = e.target.closest(".slot"); if (!rowEl || dev.busy) return;
+  const slot = +rowEl.dataset.slot;
+  if (e.target.classList.contains("en")) { setCycle(slot, e.target.checked); return; }
+  const b = e.target.closest("button");
+  if (b && b.disabled) return;
+  const act = b ? b.dataset.act : rowEl.dataset.act;
+  if (act === "play") playSlot(slot);
+  else if (act === "del") deleteSlot(slot);
+  else if (act === "dup") guarded(() => duplicateSlot(slot));
+  else if (act === "load") loadFromBoard(slot);
+});
+$("slots").addEventListener("contextmenu", e => {
+  const rowEl = e.target.closest(".slot"); if (!rowEl || dev.busy) return;
+  e.preventDefault();
+  const slot = +rowEl.dataset.slot, s = dev.slots.find(x => x.slot === slot);
+  if (slot === 255) { showMenu(e, [{ label: "Lights off", fn: () => playSlot(255) }]); return; }
+  if (slot === 254) { showMenu(e, [{ label: "Play all", fn: () => playSlot(254) }]); return; }
+  if (!s) return;
+  showMenu(e, [
+    { label: "Open in editor", fn: () => loadFromBoard(slot) },
+    { label: "Play on lights", fn: () => playSlot(slot) },
+    { label: "Duplicate profile", fn: () => guarded(() => duplicateSlot(slot)) },
+    { label: s.en ? "Remove from button cycle" : "Add to button cycle", fn: () => setCycle(slot, !s.en) },
+    "-",
+    { label: "Delete", off: s.locked, fn: () => deleteSlot(slot) },
+  ]);
+});
+$("btnRefresh").addEventListener("click", refreshList);
+
+async function uploadLines(lines) {
+  for (const line of lines) {
+    const r = await send(line);
+    if (!r.ok) throw new Error(r.msg);
+  }
+}
+async function upload(slot) {
+  if (S.clips.length > MAX_CLIPS) throw new Error("Too many clips (max " + MAX_CLIPS + ").");
+  await uploadLines(toLines(slot));
+}
+async function guarded(fn) {
+  if (dev.busy || !dev.connected) return;
+  dev.busy = true; ["btnPrev", "btnOff", "btnSave"].forEach(id => $(id).disabled = true);
+  try { await fn(); }
+  catch (e) { say("Failed: " + (e.message || e), "bad"); }
+  finally { dev.busy = false; refreshButtons(); }
+}
+$("btnPrev").addEventListener("click", () => guarded(async () => {
+  await upload(255);
+  dev.active = MAX_SLOTS; renderSlots();      // the board reports 16 for a preview: matches no row
+  say("Previewing on the lights (not saved).", "ok");
+}));
+$("btnOff").addEventListener("click", () => guarded(async () => {
+  const r = await send("PLAY 255");
+  if (!r.ok) throw new Error(r.msg);
+  dev.active = 255; renderSlots(); say("Lights off.", "ok");
+}));
+$("btnSave").addEventListener("click", () => guarded(async () => {
+  if (S.readOnly) return;
+  const slot = S.slot;
+  const existing = dev.slots.find(s => s.slot === slot);
+  if (existing && S.loadedSlot !== slot && !confirm("Slot " + slot + " already holds “" + existing.name + "”. Replace it?")) return;
+  await upload(slot);
+  const r = await send("PLAY " + slot);
+  if (!r.ok) throw new Error(r.msg);
+  S.dirty = false; S.loadedSlot = slot; $("dirty").hidden = true;
+  await refreshList();
+  say("Saved to the board and playing.", "ok");
+}));
+
+// ============================================================================
+// Start
+// ============================================================================
+renderLabels(); syncToolbar(); renderTimeline(); fillInspector(); renderSlots(); drawLights(null);
+window.addEventListener("resize", () => { if (!simOn) renderTimeline(); });
+</script>
+</body>
+</html>
