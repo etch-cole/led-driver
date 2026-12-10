@@ -331,6 +331,10 @@ body.mobui #mob{display:block}
       <label class="inl" style="white-space:nowrap;margin-left:auto">Loops per profile <input type="number" id="setLoops" min="1" max="99" step="1" style="width:80px"></label>
     </div></div>
   <div class="setrow"><span>Reduced-flash mode</span><span id="setSafe" class="hint" style="margin-left:auto"></span></div>
+  <div class="setrow" style="flex-wrap:wrap;row-gap:8px"><label for="setName" style="white-space:nowrap">Board name</label>
+    <input type="text" id="setName" maxlength="20" autocomplete="off" spellcheck="false" style="flex:1;min-width:150px">
+    <button type="button" id="btnName">Save name</button><button type="button" id="btnNameDef">Use default</button>
+    <div class="hint" id="nameNote" style="flex-basis:100%"></div></div>
   <div class="hint" id="setNote" style="margin-top:10px"></div>
   <form method="dialog" class="row"><button class="primary">Done</button></form>
 </dialog>
@@ -1337,7 +1341,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.09-m";
+const EDITOR_VERSION = "2026.12.10-a";
 function showVersion() {
   try { showPairState(); } catch (er) {}
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
@@ -1615,6 +1619,11 @@ async function refreshSettings() {
   dev.settings = r.ok
     ? { base: g("base") !== "0", off: g("off") !== "0", all: g("all") === "1", secs: +g("secs") || 10, loops: +g("loops") || 1, byLoops: g("mode") === "1" }
     : { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false };
+  dev.boardName = ""; dev.nameCustom = false;
+  if (r.ok && +dev.fw >= 10) {
+    const n = await send("NAME");
+    if (n.ok) { dev.boardName = (n.msg.match(/name=(.*)$/) || [])[1] || ""; dev.nameCustom = /custom=1/.test(n.msg); }
+  }
   fillSetup();
 }
 function showSafe() {
@@ -1632,6 +1641,14 @@ function fillSetup() {
   $("setModeTime").disabled = $("setModeLoops").disabled = !ok || !st.all;
   $("setSecs").disabled = !ok || !st.all || st.byLoops;
   $("setLoops").disabled = !ok || !st.all || !st.byLoops;
+  const nok = ok && +dev.fw >= 10;
+  $("setName").disabled = $("btnName").disabled = !nok;
+  $("btnNameDef").disabled = !nok || !dev.nameCustom;
+  if (!nok) { $("setName").value = ""; $("nameNote").textContent = on && dev.settingsOk ? "This board's software is too old to rename. Update it." : ""; }
+  else if (document.activeElement !== $("setName") && !nameBusy) {
+    $("setName").value = dev.boardName || "";
+    $("nameNote").textContent = dev.nameCustom ? "Shown in Bluetooth lists." : "Using the board's default name. Shown in Bluetooth lists.";
+  }
   const empty = ok && !st.off && !dev.slots.some(x => x.en);
   const msg = !on ? "Not connected"
     : !dev.settingsOk ? "This board's software is out of date. Update it to use Setup."
@@ -1640,6 +1657,28 @@ function fillSetup() {
   n.textContent = msg; n.hidden = !msg;
   n.className = on && msg ? "warn" : "hint";
 }
+let nameBusy = false;
+async function pushName(text) {
+  const clear = text === null;
+  if (!clear) {
+    text = text.trim();
+    if (!text) { $("nameNote").textContent = "Type a name first, or tap Use default."; return; }
+    if (text.length > 20 || !/^[\x20-\x7E]+$/.test(text)) { $("nameNote").textContent = "Use up to 20 letters, numbers, spaces or basic punctuation."; return; }
+  }
+  nameBusy = true;
+  await guarded(async () => {
+    const r = await send(clear ? "NAMECLEAR" : "NAME " + text);
+    if (!r.ok) { say("Couldn't change the name: " + r.msg, "bad"); return; }
+    dev.boardName = (r.msg.match(/name=(.*)$/) || [])[1] || ""; dev.nameCustom = /custom=1/.test(r.msg);
+  });
+  nameBusy = false;
+  fillSetup();
+  $("setName").value = dev.boardName || "";
+  $("nameNote").textContent = "Saved. Turn the board off and on to see the new name in Bluetooth lists.";
+}
+$("btnName").addEventListener("click", () => pushName($("setName").value));
+$("btnNameDef").addEventListener("click", () => pushName(null));
+$("setName").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); pushName($("setName").value); } });
 async function pushSetting(key, val) {
   await guarded(async () => {
     const r = await send("SET " + key + " " + val);
