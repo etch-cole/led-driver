@@ -193,8 +193,9 @@ body.mobui #mob{display:block}
     <div class="hint" id="mobHint">First time on this phone: hold the board's button for 2 seconds until its light blinks, then tap Connect Bluetooth and choose “LED Driver”. After that, just tap Connect Bluetooth.</div>
     <div id="mobMsg"></div>
   </div>
-  <div class="warn" id="mobWarn" hidden>Reduced-flash mode is off. Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it. The unlock switch on the board is closed. Open it to limit flashing to 3 per second. This reduces the risk; it does not remove it. Flashing lights are also restricted on public roads, so keep fast flashing for shows and off-road use.</div>
-  <div class="warn" id="mobNote" hidden>Reduced-flash mode is on. The board limits flashing to 3 per second. This reduces the risk of seizures in people with photosensitive epilepsy; it does not remove it. Flashing lights are also restricted on public roads, so keep flashing for shows and off-road use.</div>
+  <div class="warn" id="mobOffroad"><b>For off-road use only.</b> This applies to every profile and mode, flashing or steady. Do not use any pattern from this product on a vehicle on a public road. It is meant only for shows, displays and private off-road use, and you are responsible for following the law and for the safety of others where you use it.</div>
+  <div class="warn" id="mobWarn" hidden>Reduced-flash mode is off. Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it. The unlock switch on the board is closed. Open it to limit flashing to 3 per second. This reduces the risk; it does not remove it.</div>
+  <div class="warn" id="mobNote" hidden>Reduced-flash mode is on. The board limits flashing to 3 per second. This reduces the risk of seizures in people with photosensitive epilepsy; it does not remove it.</div>
   <div id="mobList"></div>
   <div id="mobVer" class="ver" style="margin-top:20px"></div>
   <div style="margin-top:6px"><a id="mobForget" class="viewlink">Forget this phone's pairing</a></div>
@@ -293,9 +294,10 @@ body.mobui #mob{display:block}
           <label id="lSeed">Seed <span class="row"><input id="iSeed" type="number" min="0" style="width:90px"><button id="btnSeed" title="Pick a new random pattern">Reroll</button></span></label>
         </div>
         <div class="hint" id="iNote" style="margin-top:8px"></div>
-        <div class="warn" id="iWarn" hidden>Flashing between about 3 and 30 times a second can trigger seizures in people with photosensitive epilepsy, and flashing lights are restricted on public roads. Best kept for shows and off-road use.</div>
         <div class="row" style="margin-top:10px"><button id="btnDup">Duplicate</button><button id="btnDel" class="danger">Delete clip</button></div>
       </fieldset>
+      <div class="warn" id="iWarn" hidden><b>Warning: flashing lights can cause seizures.</b> Flashing at about 3 to 30 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it. It can also cause dizziness, nausea or loss of awareness. Limits and warnings reduce the risk; they do not remove it. Keep flashing away from anyone who may be sensitive, and stop at once if anyone near the lights feels unwell.</div>
+      <div class="warn" id="offroadWarn"><b>For off-road use only.</b> This applies to every profile and mode, flashing or steady. Do not use any pattern from this product on a vehicle on a public road. It is meant only for shows, displays and private off-road use, and you are responsible for following the law and for the safety of others where you use it.</div>
     </div>
 
     <div class="card">
@@ -313,7 +315,7 @@ body.mobui #mob{display:block}
   </div>
 </div>
 </main>
-<footer id="status"><span id="ver" class="ver"></span><span id="statusText">Ready.</span><button id="btnHelp" hidden>Driver help</button><a id="btnForget" class="viewlink" style="margin-left:auto">Forget this device's pairing</a><a id="btnSimple" class="viewlink" style="margin-left:14px">Phone version</a></footer>
+<footer id="status"><span id="ver" class="ver"></span><span id="statusText">Ready.</span><button id="btnHelp">Driver help</button><a id="btnForget" class="viewlink" style="margin-left:auto">Forget this device's pairing</a><a id="btnSimple" class="viewlink" style="margin-left:14px">Phone version</a></footer>
 <div id="ctx" class="ctx" role="menu" hidden></div>
 
 <dialog id="setup">
@@ -977,6 +979,7 @@ function fillInspector() {
   $("inspNone").textContent = "No clip selected";
   $("inspTitle").textContent = n > 1 ? "Selected clips (" + n + ")" : "Selected clip";
   $("inspBody").hidden = n === 0;
+  if (n === 0) $("iWarn").hidden = true;
   $("inspBody").disabled = S.readOnly;
   if (!n) return;
   const multi = n > 1;
@@ -1336,7 +1339,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.09-i";
+const EDITOR_VERSION = "2026.12.09-k";
 function showVersion() {
   try { showPairState(); } catch (er) {}
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
@@ -1435,13 +1438,13 @@ function explainOpenError(e) {
 
 async function connect() {
   if (!("serial" in navigator) || dev.connecting || dev.connected) return;
-  hideError(); $("btnHelp").hidden = true;
+  hideError();
   dev.connecting = true;
   try {
     let port;
     try { port = await navigator.serial.requestPort(); }
     catch (e) {
-      if (e && e.name === "NotFoundError") { say("No board selected."); $("btnHelp").hidden = false; }
+      if (e && e.name === "NotFoundError") { say("No board selected."); }
       else showError(explainOpenError(e));
       return;
     }
@@ -1513,7 +1516,7 @@ async function bleUnlock(d) {
 }
 async function connectBle() {
   if (dev.connecting || dev.connected) return;
-  hideError(); $("btnHelp").hidden = true;
+  hideError();
   if (!navigator.bluetooth) {
     showError("Bluetooth isn't available in this browser. Use Chrome on a computer or Android, or the Bluefy browser on iPhone.");
     return;
@@ -1600,6 +1603,7 @@ function refreshButtons() {
   $("btnRefresh").disabled = !dev.connected;
 }
 function setConnUI(on) {
+  $("btnHelp").hidden = !!on;          // always there until a board is connected
   setConn(on ? "on" : "idle");
   refreshButtons();
   fillSetup();
