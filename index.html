@@ -1376,7 +1376,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.10-d";
+const EDITOR_VERSION = "2026.12.10-e";
 function showVersion() {
   try { showPairState(); } catch (er) {}
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
@@ -1737,6 +1737,7 @@ function renderSlots() {
   if (tail) h += '<div class="grp">&nbsp;</div>' + tail;
   box.innerHTML = h;
 }
+const OLD_FW_READ = "This board's software is too old to send profiles over Bluetooth. Update the board (version 11 or newer), or connect with USB.";
 const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 async function playSlot(slot) {
@@ -1757,7 +1758,7 @@ async function loadFromBoard(slot) {
   const s = dev.slots.find(x => x.slot === slot);
   const r = await send("READ " + slot);
   const p = r.ok && parseLines(r.lines);
-  if (!p) { say("Couldn't open that profile: " + r.msg, "bad"); return; }
+  if (!p) { say(r.ok ? OLD_FW_READ : "Couldn't open that profile: " + r.msg, "bad"); return; }
   setProfile(p, slot, true, !!(s && s.locked));
   say("Loaded “" + p.name + "”.");
 }
@@ -2033,7 +2034,7 @@ async function showSlotQr(slot) {
   if (!dev.connected) { say("Connect to the board first.", "bad"); return; }
   const r = await send("READ " + slot);
   const p = r.ok && parseLines(r.lines);
-  if (!p) { say("Couldn't read that profile: " + r.msg, "bad"); return; }
+  if (!p) { say(r.ok ? OLD_FW_READ : "Couldn't read that profile: " + r.msg, "bad"); return; }
   await showQr(p);
 }
 
