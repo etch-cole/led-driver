@@ -184,6 +184,7 @@ body.mobui #mob{display:block}
 #mob .prow .qrb{flex:none;min-width:48px;border-radius:10px;font-size:13px;padding:0 8px}
 #qrCv{display:block;width:min(100%,460px);aspect-ratio:1;margin:0 auto;image-rendering:pixelated;background:#fff;border-radius:6px}
 #qrVideo{display:block;width:100%;max-height:60vh;background:#000;border-radius:8px;object-fit:cover}
+#qrTabs button.on{background:var(--accent);color:#1a1200;font-weight:600}
 #qrDlg .hint{margin-top:10px}#qrDlg .hint.bad{color:var(--bad)}
 #qrDlg .btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 #qrDlg .btnrow button{min-height:44px;flex:1}
@@ -203,7 +204,7 @@ body.mobui #mob{display:block}
   <div class="warn" id="mobNote" hidden><b>Reduced-flash mode is on.</b> The board limits flashing to 3 per second. This reduces the risk of seizures in people with photosensitive epilepsy; it does not remove it.</div>
   <div class="warn" id="mobOffroad"><b>For off-road use only.</b> This applies to every profile and mode, flashing or steady. Do not use any pattern from this product on a vehicle on a public road. It is meant only for shows, displays and private off-road use, and you are responsible for following the law and for the safety of others where you use it.</div>
   <div id="mobList"></div>
-  <div class="card" id="mobShare" hidden style="margin-top:14px"><div class="btns"><button id="mobScan">Add a profile with a QR code</button></div><div class="hint" style="margin-top:8px">To share one of your own profiles, tap its QR button.</div></div>
+  <div class="card" id="mobShare" hidden style="margin-top:14px"><div class="btns"><button id="mobScan">Add a profile with a QR code</button></div><div class="hint" style="margin-top:8px">Pick one of your own profiles to see its QR and delete buttons.</div></div>
   <div id="mobVer" class="ver" style="margin-top:20px"></div>
   <div style="margin-top:6px"><a id="mobForget" class="viewlink">Forget this phone's pairing</a></div>
 </div>
@@ -231,8 +232,7 @@ body.mobui #mob{display:block}
   <div class="row">
     <button id="btnExport">Export</button>
     <button id="btnImport">Import</button>
-    <button id="btnQrShow" title="Show this profile as a QR code another phone can scan">Show QR</button>
-    <button id="btnQrScan" title="Scan a QR code to add a profile">Scan QR</button>
+    <button id="btnQr" title="Show this profile as a QR code, or scan one to add a profile">QR</button>
     <input id="file" type="file" accept=".txt,text/plain" hidden>
   </div>
 </aside>
@@ -329,6 +329,7 @@ body.mobui #mob{display:block}
 
 <dialog id="qrDlg">
   <h3 id="qrTitle">QR code</h3>
+  <div class="seg" id="qrTabs" hidden style="margin-bottom:12px"><button data-q="show" style="flex:1">Show</button><button data-q="scan" style="flex:1">Scan</button></div>
   <div id="qrShow" hidden>
     <canvas id="qrCv" aria-label="QR code"></canvas>
     <div class="hint" id="qrInfo"></div>
@@ -453,6 +454,8 @@ function markChanged() {
   simDirty = true;
   $("dirty").hidden = false;
 }
+// Closing or reloading the page with unsaved changes asks first (the browser shows its own wording)
+window.addEventListener("beforeunload", e => { if (S.dirty) { e.preventDefault(); e.returnValue = ""; return ""; } });
 
 // ============================================================================
 // Timeline rendering
@@ -1377,7 +1380,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.10-f";
+const EDITOR_VERSION = "2026.12.10-h";
 function showVersion() {
   try { showPairState(); } catch (er) {}
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
@@ -1878,11 +1881,12 @@ function mobSync() {
   $("mobSafe").hidden = $("safeBadge").hidden;
   $("mobWarn").hidden = !(dev.connected && dev.settingsOk && !dev.safe);
   $("mobNote").hidden = !(dev.connected && dev.settingsOk && dev.safe);
+  if (mobDel !== null && dev.active !== mobDel) mobDel = null;
   const box = $("mobList");
   if (!on) { box.innerHTML = ""; return; }
   const row = s => `<div class="prow${dev.active === s.slot ? " active" : ""}${s.en ? "" : " hid"}" data-slot="${s.slot}">` +
     `<button class="play" data-act="play"><span class="dot2"></span>${esc(s.name)}</button>` +
-    (s.locked ? "" : `<button class="qrb" data-act="qr" aria-label="Share ${esc(s.name)} as a QR code">QR</button>` +
+    (s.locked || dev.active !== s.slot ? "" : `<button class="qrb" data-act="qr" aria-label="Share ${esc(s.name)} as a QR code">QR</button>` +
       `<button class="qrb delb${mobDel === s.slot ? " armed" : ""}" data-act="del" aria-label="Delete ${esc(s.name)}">${mobDel === s.slot ? "Sure?" : "✕"}</button>`) +
     `<label class="sw"><input type="checkbox" class="en"${s.en ? " checked" : ""}>${s.en ? "Active" : "Inactive"}</label></div>`;
   const special = (id, label) => `<div class="prow${dev.active === id ? " active" : ""}" data-slot="${id}"><button class="play" data-act="play"><span class="dot2"></span>${label}</button></div>`;
@@ -2044,14 +2048,19 @@ function qrStop() {
 $("qrDlg").addEventListener("close", qrStop);
 $("qrClose").addEventListener("click", () => $("qrDlg").close());
 
+function qrTab(which) {
+  $("qrTabs").hidden = qrPhone();          // tabs are for the computer; the phone view has separate buttons
+  for (const b of $("qrTabs").querySelectorAll("button")) b.classList.toggle("on", b.dataset.q === which);
+}
 async function showQr(p) {
   const chk = checkProfile(p); if (chk.err) { say(chk.err, "bad"); return; }
+  qrStop();
   const bytes = await profileToBytes(chk.p), q = makeQr(bytes);
   $("qrTitle").textContent = "Share “" + chk.p.name + "”";
-  qrView("qrShow");
+  qrView("qrShow"); qrTab("show");
   if (!q) { $("qrCv").hidden = true; $("qrInfo").textContent = "This profile is too big for a QR code. Use Export to save it as a text file instead."; }
-  else { $("qrCv").hidden = false; drawQr(q, $("qrCv")); $("qrInfo").textContent = "On the other phone or computer, open this editor and choose Scan QR code. Turn your screen brightness up and hold it steady."; }
-  $("qrDlg").showModal();
+  else { $("qrCv").hidden = false; drawQr(q, $("qrCv")); $("qrInfo").textContent = "On the other phone or computer, open this editor, choose QR, then the Scan tab. Turn your screen brightness up and hold it steady."; }
+  if (!$("qrDlg").open) $("qrDlg").showModal();
 }
 async function showSlotQr(slot) {
   if (!dev.connected) { say("Connect to the board first.", "bad"); return; }
@@ -2087,7 +2096,7 @@ async function qrLoop() {
   qrTimer = setTimeout(qrLoop, 150);
 }
 async function startScan() {
-  qrFound = null; qrView("qrScan"); $("qrTitle").textContent = "Scan a QR code";
+  qrStop(); qrFound = null; qrView("qrScan"); qrTab("scan"); $("qrTitle").textContent = "Scan a QR code";
   $("qrStat").className = "hint"; $("qrStat").textContent = "Point the camera at the QR code.";
   $("qrCamBox").hidden = false;
   if (!$("qrDlg").open) $("qrDlg").showModal();
@@ -2125,8 +2134,12 @@ $("qrAdd").addEventListener("click", async () => {
     setProfile(p, S.slot, false); markChanged(); say("Imported “" + p.name + "”.");
   }
 });
-$("btnQrShow").addEventListener("click", () => showQr({ name: S.name, loopMs: S.loopMs, clips: S.clips }));
-$("btnQrScan").addEventListener("click", startScan);
+const editorProfile = () => ({ name: S.name, loopMs: S.loopMs, clips: S.clips });
+$("btnQr").addEventListener("click", () => showQr(editorProfile()));
+$("qrTabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.q === "show") showQr(editorProfile()); else startScan();
+});
 $("mobScan").addEventListener("click", startScan);
 
 autoView();
