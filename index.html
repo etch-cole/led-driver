@@ -167,6 +167,12 @@ body.mobui #mob{display:block}
 #mob .stat{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 #mob .btns{display:flex;gap:10px;flex-wrap:wrap}
 #mob .btns button{flex:1;min-height:48px;font-size:16px;border-radius:10px}
+body.mobui #setup{padding:18px 16px}
+body.mobui #setup .setrow{min-height:44px}
+body.mobui #setup .chk{min-height:44px;align-items:center}
+body.mobui #setup input[type=checkbox],body.mobui #setup input[type=radio]{width:22px;height:22px}
+body.mobui #setup input[type=number]{min-height:42px;font-size:16px}
+body.mobui #setup .row button{min-height:48px;font-size:16px;flex:1}
 #mob .hint{color:var(--mut);font-size:13px;margin-top:10px}
 #mob .warn{background:#3a2a00;border:1px solid var(--accent);border-radius:8px;padding:10px;font-size:13px;margin-bottom:14px}
 #mob .grp{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin:16px 2px 6px}
@@ -197,6 +203,7 @@ body.mobui #mob{display:block}
   <div class="card">
     <div class="stat"><span class="dot" id="mobDot"></span><span id="mobConn">Not connected</span></div>
     <div class="btns"><button id="mobBle" class="primary">Connect Bluetooth</button><button id="mobUsb">Connect USB</button></div>
+    <div class="btns" style="margin-top:10px"><button id="mobSetup">⚙ Setup</button></div>
     <div class="hint" id="mobHint">First time on this phone: hold the board's button for 2 seconds until its light blinks, then tap Connect Bluetooth and choose “LED Driver”. After that, just tap Connect Bluetooth.</div>
     <div id="mobMsg"></div>
   </div>
@@ -1380,7 +1387,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.10-h";
+const EDITOR_VERSION = "2026.12.11-a";
 function showVersion() {
   try { showPairState(); } catch (er) {}
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
@@ -1700,6 +1707,7 @@ $("setModeLoops").addEventListener("change", () => pushSetting("mode", 1));
 $("setLoops").addEventListener("change", e => pushSetting("loops", clamp(Math.round(+e.target.value) || 1, 1, 99)));
 $("setSecs").addEventListener("change", e => pushSetting("secs", clamp(Math.round(+e.target.value) || 10, 3, 600)));
 $("btnSetup").addEventListener("click", () => { fillSetup(); $("setup").showModal(); });
+$("mobSetup").addEventListener("click", () => { fillSetup(); $("setup").showModal(); });
 $("btnKeys").addEventListener("click", () => $("keys").showModal());
 $("btnConn").addEventListener("click", () => dev.connected ? disconnect() : connect());
 $("btnBle").addEventListener("click", () => dev.connected ? disconnect() : connectBle());
