@@ -180,6 +180,7 @@ body.mobui #mob{display:block}
 #mob .sw input{width:22px;height:22px;accent-color:var(--accent);margin:0}
 #mobMsg{font-size:13px;color:var(--mut);margin-top:12px;min-height:18px}
 #mobMsg.ok{color:var(--ok)} #mobMsg.bad{color:var(--bad)}
+#mob .prow .delb.armed{border-color:var(--bad);color:var(--bad);font-weight:600}
 #mob .prow .qrb{flex:none;min-width:48px;border-radius:10px;font-size:13px;padding:0 8px}
 #qrCv{display:block;width:min(100%,460px);aspect-ratio:1;margin:0 auto;image-rendering:pixelated;background:#fff;border-radius:6px}
 #qrVideo{display:block;width:100%;max-height:60vh;background:#000;border-radius:8px;object-fit:cover}
@@ -1376,7 +1377,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.10-e";
+const EDITOR_VERSION = "2026.12.10-f";
 function showVersion() {
   try { showPairState(); } catch (er) {}
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
@@ -1861,6 +1862,7 @@ window.addEventListener("resize", () => { if (!simOn) renderTimeline(); });
 // Simple phone view: pick a profile, show or hide profiles. The full editor
 // is only shown when asked for ("Desktop version").
 // ============================================================================
+let mobDel = null, mobDelTimer = 0;   // profile waiting for a second tap to delete
 function mobSync() {
   if (!document.body.classList.contains("mobui")) return;
   const on = dev.connected;
@@ -1880,7 +1882,8 @@ function mobSync() {
   if (!on) { box.innerHTML = ""; return; }
   const row = s => `<div class="prow${dev.active === s.slot ? " active" : ""}${s.en ? "" : " hid"}" data-slot="${s.slot}">` +
     `<button class="play" data-act="play"><span class="dot2"></span>${esc(s.name)}</button>` +
-    (s.locked ? "" : `<button class="qrb" data-act="qr" aria-label="Share ${esc(s.name)} as a QR code">QR</button>`) +
+    (s.locked ? "" : `<button class="qrb" data-act="qr" aria-label="Share ${esc(s.name)} as a QR code">QR</button>` +
+      `<button class="qrb delb${mobDel === s.slot ? " armed" : ""}" data-act="del" aria-label="Delete ${esc(s.name)}">${mobDel === s.slot ? "Sure?" : "✕"}</button>`) +
     `<label class="sw"><input type="checkbox" class="en"${s.en ? " checked" : ""}>${s.en ? "Active" : "Inactive"}</label></div>`;
   const special = (id, label) => `<div class="prow${dev.active === id ? " active" : ""}" data-slot="${id}"><button class="play" data-act="play"><span class="dot2"></span>${label}</button></div>`;
   const base = dev.slots.filter(s => s.locked), mine = dev.slots.filter(s => !s.locked);
@@ -1897,12 +1900,32 @@ for (const name of ["setConn", "renderSlots", "showSafe", "say"]) {
   const orig = window[name];
   window[name] = function () { const r = orig.apply(this, arguments); if (name === "say") { const m = $("mobMsg"); m.textContent = arguments[0] || ""; m.className = arguments[1] || ""; } mobSync(); return r; };
 }
+// No pop-up dialogs on phones: the first tap on the delete button asks "Sure?", a second tap deletes.
+function mobDeleteTap(slot) {
+  if (mobDel !== slot) {
+    mobDel = slot; clearTimeout(mobDelTimer);
+    mobDelTimer = setTimeout(() => { mobDel = null; mobSync(); }, 4000);
+    mobSync(); return;
+  }
+  clearTimeout(mobDelTimer); mobDel = null;
+  const s = dev.slots.find(x => x.slot === slot);
+  guarded(async () => {
+    if (!s || s.locked) return;
+    const r = await send("DELETE " + slot);
+    if (!r.ok) throw new Error(r.msg);
+    if (S.loadedSlot === slot) S.loadedSlot = null;
+    await refreshList();
+    say("Deleted “" + s.name + "”.", "ok");
+  });
+}
 $("mobBle").addEventListener("click", () => dev.connected ? disconnect() : connectBle());
 $("mobUsb").addEventListener("click", () => connect());
 $("mobList").addEventListener("click", e => {
   const rowEl = e.target.closest(".prow"); if (!rowEl || dev.busy) return;
   const slot = +rowEl.dataset.slot;
   if (e.target.classList.contains("en")) { setCycle(slot, e.target.checked); return; }
+  if (e.target.closest(".delb")) { mobDeleteTap(slot); return; }
+  if (mobDel !== null) { mobDel = null; clearTimeout(mobDelTimer); mobSync(); }
   if (e.target.closest(".qrb")) { guarded(() => showSlotQr(slot)); return; }
   if (e.target.closest("button")) playSlot(slot);
 });
