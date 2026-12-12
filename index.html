@@ -35,6 +35,10 @@ header{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:
 .logo{font-weight:700;letter-spacing:.12em;font-size:13px}
 .logo b{color:var(--accent)}
 .pill{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--mut);margin-left:auto}
+header .brightbox{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:12px;color:var(--mut)}
+.brightbox input[type=range]{width:120px;margin:0}
+.brightbox b{min-width:34px;text-align:right;font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}
+.brightbox.off{opacity:.45}
 #safeBadge{margin-left:0;padding:3px 10px;border:1px solid var(--breathe);border-radius:999px;color:var(--breathe);font-weight:600}
 #safeBadge[hidden]{display:none}
 .dot{width:9px;height:9px;border-radius:50%;background:#555}
@@ -166,6 +170,9 @@ body.mobui #mob{display:block}
 #mob .top .pill[hidden]+.viewlink{margin-left:auto}
 #mob .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
 #mob .stat{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+#mob .bright input[type=range]{width:100%;height:40px;margin:0}
+#mob .bright .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+#mob .bright b{font-variant-numeric:tabular-nums}
 #mob .btns{display:flex;gap:10px;flex-wrap:wrap}
 #mob .btns button{flex:1;min-height:48px;font-size:16px;border-radius:10px}
 body.mobui #setup{padding:18px 16px}
@@ -208,6 +215,7 @@ body.mobui #setup .row button{min-height:48px;font-size:16px;flex:1}
     <div class="hint" id="mobHint">First time on this phone: hold the board's button for 2 seconds until its light blinks, then tap Connect Bluetooth and choose “LED Driver”. After that, just tap Connect Bluetooth.</div>
     <div id="mobMsg"></div>
   </div>
+  <div class="card bright" id="mobBright" hidden><div class="row"><span>Brightness</span><b id="mBrightV">100%</b></div><input type="range" id="mBright" min="5" max="100" step="1" value="100" aria-label="Maximum brightness"><div class="hint" style="margin-top:6px">The most any light will shine, for every profile.</div></div>
   <div class="warn" id="mobWarn" hidden><b>Reduced-flash mode is off.</b> Flashing faster than 3 times a second can trigger seizures in people with photosensitive epilepsy, including people who don't know they have it. The unlock switch on the board is closed. Open it to limit flashing to 3 per second. This reduces the risk; it does not remove it.</div>
   <div class="warn" id="mobNote" hidden><b>Reduced-flash mode is on.</b> The board limits flashing to 3 per second. This reduces the risk of seizures in people with photosensitive epilepsy; it does not remove it.</div>
   <div class="warn" id="mobOffroad"><b>For off-road use only.</b> This applies to every profile and mode, flashing or steady. Do not use any pattern from this product on a vehicle on a public road. It is meant only for shows, displays and private off-road use, and you are responsible for following the law and for the safety of others where you use it.</div>
@@ -222,6 +230,7 @@ body.mobui #setup .row button{min-height:48px;font-size:16px;flex:1}
   <div class="pill" id="safeBadge" hidden title="The board limits flashing to 3 per second">Reduced-flash mode on</div>
   <button id="btnConn" class="primary">Connect USB</button>
   <button id="btnBle">Connect Bluetooth</button>
+  <label class="brightbox off" id="gBrightBox" title="Maximum brightness for every profile on the board"><span>Brightness</span><input type="range" id="gBright" min="5" max="100" step="1" value="100" disabled aria-label="Maximum brightness"><b id="gBrightV">100%</b></label>
   <button id="btnSetup">⚙ Setup</button>
   <button id="btnKeys">⌨ Shortcuts</button>
 </header>
@@ -1400,7 +1409,7 @@ const dev = {
   safe: false, slots: [], active: null, settings: { base: true, off: true, all: false, secs: 10, loops: 1, byLoops: false }, settingsOk: false,
 };
 // Bump this with every change, so it is easy to see which copy of the page a phone or browser is showing.
-const EDITOR_VERSION = "2026.12.11-c";
+const EDITOR_VERSION = "2026.12.11-d";
 function showVersion() {
   try { showPairState(); } catch (er) {}
   const t = "Editor " + EDITOR_VERSION + (dev.connected && dev.fw ? " · Board v" + dev.fw : "");
@@ -1673,6 +1682,8 @@ async function refreshSettings() {
   const r = await send("SETTINGS");
   const g = k => (r.msg.match(new RegExp(k + "=(\\d+)")) || [])[1];
   dev.settingsOk = r.ok;
+  dev.brightOk = r.ok && g("bright") !== undefined;       // older board software has no brightness setting
+  if (dev.brightOk) dev.bright = clamp(+g("bright") || 100, 5, 100);
   dev.safe = r.ok && g("safe") === "1";
   showSafe();
   dev.settings = r.ok
@@ -1687,7 +1698,7 @@ function showSafe() {
   $("setSafe").textContent = !dev.connected || !dev.settingsOk ? "" : on ? "On. Flashing is limited to 3 per second." : "Off (unlock switch on the board is closed). Flashing is not limited.";
 }
 function fillSetup() {
-  showSafe();
+  showSafe(); showBright();
   const on = dev.connected, st = dev.settings, ok = on && dev.settingsOk;
   $("setBase").checked = st.base; $("setOff").checked = st.off; $("setAll").checked = st.all; $("setSecs").value = st.secs; $("setLoops").value = st.loops;
   $("setModeTime").checked = !st.byLoops; $("setModeLoops").checked = st.byLoops;
@@ -1702,6 +1713,33 @@ function fillSetup() {
   const n = $("setNote");
   n.textContent = msg; n.hidden = !msg;
   n.className = on && msg ? "warn" : "hint";
+}
+// ---- global maximum brightness (kept on the board, applies to every profile)
+dev.bright = 100; dev.brightOk = false;
+function showBright() {
+  const ok = dev.connected && dev.settingsOk && dev.brightOk, v = dev.bright + "%";
+  for (const id of ["gBright", "mBright"]) { $(id).value = dev.bright; $(id).disabled = !ok; }
+  $("gBrightV").textContent = $("mBrightV").textContent = v;
+  $("gBrightBox").classList.toggle("off", !ok);
+  $("gBrightBox").title = dev.connected && dev.settingsOk && !dev.brightOk ? "This board's software is too old for the brightness setting. Update the board." : "Maximum brightness for every profile on the board";
+  $("mobBright").hidden = !ok;
+}
+let brightBusy = false, brightNext = null;
+async function sendBright(v, save) {          // keeps only the newest value while the board is busy
+  brightNext = { v, save };
+  if (brightBusy) return;
+  brightBusy = true;
+  try {
+    while (brightNext) {
+      const n = brightNext; brightNext = null;
+      const r = await send("SET bright " + n.v + (n.save ? "" : " temp"));
+      if (!r.ok) say("Couldn't change brightness: " + r.msg, "bad");
+    }
+  } finally { brightBusy = false; }
+}
+for (const id of ["gBright", "mBright"]) {
+  $(id).addEventListener("input", e => { dev.bright = clamp(+e.target.value || 5, 5, 100); showBright(); sendBright(dev.bright, false); });   // live while dragging
+  $(id).addEventListener("change", e => { dev.bright = clamp(+e.target.value || 5, 5, 100); showBright(); sendBright(dev.bright, true); });  // saved when let go
 }
 async function pushSetting(key, val) {
   await guarded(async () => {
